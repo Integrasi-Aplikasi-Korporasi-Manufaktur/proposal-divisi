@@ -1,0 +1,41 @@
+digraph gambar_2_5_1 {
+	bgcolor=white dpi=130 fontname="Noto Sans" nodesep=0.35 rankdir=TB ranksep=0.60 splines=spline
+	node [fontname="Noto Sans" fontsize=14 margin="0.18,0.10" penwidth=1.1 shape=box style="rounded,filled"]
+	edge [arrowsize=0.65 color="#64748B" fontname="Noto Sans" fontsize=11 penwidth=1.1]
+	nodesep=0.16 ranksep=0.18 splines=polyline
+	node [fontsize=10 margin="0.06,0.03"]
+	start [label=Mulai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	issue [label="Keuangan terbitkan kredensial
+Mitra POST /oauth/token" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	d1 [label="Kredensial
+valid?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	bad [label=401 color="#B91C1C" fillcolor="#FEE2E2" fontcolor="#7F1D1D" shape=box style=filled]
+	req [label="Request /v1/*
+Bearer + X-Request-ID" color="#475569" fillcolor="#F1F5F9" fontcolor="#1E293B" shape=box style=filled]
+	d2 [label="Token/scope
+valid?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	deny [label="401 / 403" color="#B91C1C" fillcolor="#FEE2E2" fontcolor="#7F1D1D" shape=box style=filled]
+	log [label="Proses endpoint +
+audit log" color="#475569" fillcolor="#F1F5F9" fontcolor="#1E293B" shape=note style=filled]
+	end [label=Selesai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	start -> issue
+	issue -> d1
+	d1 -> bad [label=Tidak color="#B91C1C"]
+	d1 -> req [label=Ya color="#047857"]
+	req -> d2
+	d2 -> deny [label=Tidak color="#B91C1C"]
+	d2 -> log [label=Ya color="#047857"]
+	bad -> log
+	deny -> log
+	log -> end
+	{
+		rank=same
+		bad
+		req
+	}
+	{
+		rank=same
+		deny
+		log
+	}
+}

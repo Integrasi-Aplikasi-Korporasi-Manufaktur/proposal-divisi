@@ -1,0 +1,46 @@
+digraph gambar_2_4_1 {
+	bgcolor=white dpi=130 fontname="Noto Sans" nodesep=0.35 rankdir=TB ranksep=0.60 splines=spline
+	node [fontname="Noto Sans" fontsize=14 margin="0.18,0.10" penwidth=1.1 shape=box style="rounded,filled"]
+	edge [arrowsize=0.65 color="#64748B" fontname="Noto Sans" fontsize=11 penwidth=1.1]
+	nodesep=0.20 ranksep=0.26 splines=polyline
+	node [fontsize=11 margin="0.07,0.04"]
+	start [label=Mulai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	so [label="CRM: SO DRAFT
+nilai + termin
+POST /v1/credit-checks" color="#B45309" fillcolor="#FEF3C7" fontcolor="#6B3A05" shape=box style=filled]
+	exposure [label="Keuangan hitung exposure
+invoice belum lunas + SO" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	d1 [label="Exposure ≤
+limit?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	approved [label="APPROVED + sisa limit
+SO CONFIRMED → produksi" color="#047857" fillcolor="#D1FAE5" fontcolor="#065F46" shape=box style=filled]
+	rejected [label="REJECTED
+422 CREDIT_LIMIT_EXCEEDED" color="#B91C1C" fillcolor="#FEE2E2" fontcolor="#7F1D1D" shape=box style=filled]
+	d2 [label="Cek ulang saat invoice:
+masih ≤ limit?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	hold [label="Invoice ditahan
+422 CREDIT_LIMIT_EXCEEDED" color="#B91C1C" fillcolor="#FEE2E2" fontcolor="#7F1D1D" shape=box style=filled]
+	invoice [label="Invoice terbit" color="#047857" fillcolor="#D1FAE5" fontcolor="#065F46" shape=box style=filled]
+	end [label=Selesai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	start -> so
+	so -> exposure
+	exposure -> d1
+	d1 -> approved [label=Ya color="#047857"]
+	d1 -> rejected [label=Tidak color="#B91C1C"]
+	approved -> d2
+	d2 -> invoice [label=Ya color="#047857"]
+	d2 -> hold [label=Tidak color="#B91C1C"]
+	rejected -> end
+	hold -> end
+	invoice -> end
+	{
+		rank=same
+		approved
+		rejected
+	}
+	{
+		rank=same
+		hold
+		invoice
+	}
+}

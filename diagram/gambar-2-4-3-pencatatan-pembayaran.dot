@@ -1,0 +1,44 @@
+digraph gambar_2_4_3 {
+	bgcolor=white dpi=130 fontname="Noto Sans" nodesep=0.35 rankdir=TB ranksep=0.60 splines=spline
+	node [fontname="Noto Sans" fontsize=14 margin="0.18,0.10" penwidth=1.1 shape=box style="rounded,filled"]
+	edge [arrowsize=0.65 color="#64748B" fontname="Noto Sans" fontsize=11 penwidth=1.1]
+	nodesep=0.20 ranksep=0.26 splines=polyline
+	node [fontsize=11 margin="0.07,0.04"]
+	start [label=Mulai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	record [label="Staf Keuangan catat pembayaran
+terhadap invoice" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	maker [label="Maker–checker
+> Rp 100 jt: finance manager" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	allocate [label="Alokasi ke invoice paling tua
+yang jatuh tempo" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	d1 [label="Sisa tagihan
+nol?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	partial [label="PARTIALLY_PAID
+jurnal penerimaan kas" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=box style=filled]
+	paid [label="PAID
+jurnal penerimaan kas" color="#047857" fillcolor="#D1FAE5" fontcolor="#065F46" shape=box style=filled]
+	callback [label="Kirim PaymentStatus ke CRM
+POST
+/api/v1/external/invoices/{invoice_no}/payment-callback" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	d2 [label="Status PAID?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	completed [label="CRM PATCH /sales-orders/{id}/status
+→ COMPLETED" color="#B45309" fillcolor="#FEF3C7" fontcolor="#6B3A05" shape=box style=filled]
+	end [label=Selesai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	start -> record
+	record -> maker
+	maker -> allocate
+	allocate -> d1
+	d1 -> paid [label=Ya color="#047857"]
+	d1 -> partial [label=Tidak color="#B91C1C"]
+	paid -> callback
+	partial -> callback
+	callback -> d2
+	d2 -> completed [label=Ya color="#047857"]
+	d2 -> end [label=Tidak color="#B91C1C"]
+	completed -> end
+	{
+		rank=same
+		paid
+		partial
+	}
+}

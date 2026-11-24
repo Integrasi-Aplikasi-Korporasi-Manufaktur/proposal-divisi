@@ -1,0 +1,68 @@
+digraph gambar_2_1_1 {
+	bgcolor=white dpi=130 fontname="Noto Sans" nodesep=0.35 rankdir=TB ranksep=0.60 splines=spline
+	compound=true
+	node [fontname="Noto Sans" fontsize=14 margin="0.18,0.10" penwidth=1.1 shape=box style="rounded,filled"]
+	edge [arrowsize=0.65 color="#64748B" fontname="Noto Sans" fontsize=11 penwidth=1.1]
+	nodesep=0.35 ranksep=0.42 splines=ortho
+	node [fontsize=13 margin="0.12,0.06"]
+	staf [label="Staf Keuangan
+(browser)" color="#475569" fillcolor="#F1F5F9" fontcolor="#1E293B" shape=box style="rounded,filled"]
+	subgraph cluster_mitra {
+		color="#94A3B8" fillcolor="#F8FAFC" fontcolor="#475569" fontname="Noto Sans" fontsize=13 label="Sistem Mitra" labeljust=l penwidth=1.1 style="rounded,filled"
+		hrm [label="HRM
+Kelompok 12" color="#6D28D9" fillcolor="#EDE9FE" fontcolor="#3B1A75" shape=box style="rounded,filled"]
+		crm [label="CRM
+Kelompok 7" color="#B45309" fillcolor="#FEF3C7" fontcolor="#6B3A05" shape=box style="rounded,filled"]
+		scm [label="SCM
+Kelompok 8" color="#15803D" fillcolor="#DCFCE7" fontcolor="#134E2A" shape=box style="rounded,filled"]
+		{
+			rank=same
+			hrm
+			crm
+			scm
+		}
+	}
+	subgraph cluster_fin {
+		color="#1D4ED8" fillcolor="#EFF6FF" fontcolor="#1E3A8A" fontname="Noto Sans" fontsize=13 label="Aplikasi Keuangan (FastAPI)" labeljust=l penwidth=1.1 style="rounded,filled"
+		ui [label="Lapisan Tampilan
+Jinja2 + Tailwind
+Dashboard · Anggaran · Payroll
+Piutang · Utang · Jurnal · Laporan" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style="rounded,filled"]
+		api [label="Lapisan REST API
+/oauth/token · /v1/*
+JSON · Bearer · X-Request-ID" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style="rounded,filled"]
+		svc [label="Lapisan Layanan
+Aturan bisnis · jurnal otomatis
+DP · credit note · period close
+maker–checker" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style="rounded,filled"]
+		hub [label="Integration Hub
+callback ke mitra
+audit log append-only" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style="rounded,filled"]
+		db [label="Basis Data Keuangan
+SQLite
+hanya diakses
+lapisan layanan" color="#475569" fillcolor="#F1F5F9" fontcolor="#1E293B" shape=cylinder style=filled]
+		{
+			rank=same
+			ui
+			api
+		}
+		{
+			rank=same
+			hub
+			db
+		}
+	}
+	staf -> ui [label=HTTP]
+	hrm -> api [label="anggaran
+payroll" color="#6D28D9"]
+	crm -> api [label="limit
+invoice" color="#B45309"]
+	scm -> api [label="PO · GR
+bill" color="#15803D"]
+	ui -> svc [label=aksi]
+	api -> svc [label=validasi]
+	svc -> db
+	svc -> hub [label="callback & log"]
+	hub -> db [label="audit log" style=dashed]
+}

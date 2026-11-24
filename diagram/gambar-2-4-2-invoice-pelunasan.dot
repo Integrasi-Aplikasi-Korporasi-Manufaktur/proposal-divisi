@@ -1,0 +1,38 @@
+digraph gambar_2_4_2 {
+	bgcolor=white dpi=130 fontname="Noto Sans" nodesep=0.35 rankdir=TB ranksep=0.60 splines=spline
+	node [fontname="Noto Sans" fontsize=14 margin="0.18,0.10" penwidth=1.1 shape=box style="rounded,filled"]
+	edge [arrowsize=0.65 color="#64748B" fontname="Noto Sans" fontsize=11 penwidth=1.1]
+	nodesep=0.20 ranksep=0.26 splines=polyline
+	node [fontsize=11 margin="0.07,0.04"]
+	start [label=Mulai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	shipped [label="SCM ubah status
+sales order menjadi SHIPPED" color="#15803D" fillcolor="#DCFCE7" fontcolor="#134E2A" shape=box style=filled]
+	crm [label="CRM POST /v1/invoices
+pesanan, pelanggan, termin
+Keuangan cek ulang kredit" color="#B45309" fillcolor="#FEF3C7" fontcolor="#6B3A05" shape=box style=filled]
+	d1 [label="Lolos limit?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	reject [label="422 CREDIT_LIMIT_EXCEEDED
+invoice ditahan" color="#B91C1C" fillcolor="#FEE2E2" fontcolor="#7F1D1D" shape=box style=filled]
+	inv [label="Terbitkan invoice
+PPN 11% · termin 30 hari
+potong CustomerAdvance · 1 SO = 1 invoice" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	journal [label="Jurnal piutang + PPN 11%
+HPP pembelian biasa" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	back [label="Kembalikan invoice_id
+ke CRM" color="#B45309" fillcolor="#FEF3C7" fontcolor="#6B3A05" shape=box style=filled]
+	end [label=Selesai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	start -> shipped
+	shipped -> crm
+	crm -> d1
+	d1 -> inv [label=Ya color="#047857"]
+	d1 -> reject [label=Tidak color="#B91C1C"]
+	inv -> journal
+	journal -> back
+	back -> end
+	reject -> end
+	{
+		rank=same
+		inv
+		reject
+	}
+}

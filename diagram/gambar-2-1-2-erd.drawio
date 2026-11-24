@@ -1,0 +1,76 @@
+<mxfile host="Electron" agent="drawio-report">
+  <diagram id="erd_2_1_2" name="Rancangan Relasi Tabel">
+    <mxGraphModel dx="900" dy="650" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="620" pageHeight="580" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="budget_reservations" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EDE9FE;strokeColor=#6D28D9;fontColor=#3B1A75;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;budget_reservations&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;UK reservation_key&lt;br&gt;period · amount&lt;br&gt;status&lt;/font&gt;" vertex="1">
+          <mxGeometry x="10" y="45" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="payroll_accruals" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EDE9FE;strokeColor=#6D28D9;fontColor=#3B1A75;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;payroll_accruals&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;UK batch_code&lt;br&gt;period · total&lt;br&gt;status&lt;/font&gt;" vertex="1">
+          <mxGeometry x="220" y="45" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="journal_entries" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E6F0FA;strokeColor=#1D4ED8;fontColor=#153A63;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;journal_entries&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;UK journal_no&lt;br&gt;source_module · source_ref&lt;/font&gt;" vertex="1">
+          <mxGeometry x="430" y="45" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="purchase_orders" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#15803D;fontColor=#134E2A;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;purchase_orders&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;UK po_code&lt;br&gt;supplier_code&lt;br&gt;status&lt;/font&gt;" vertex="1">
+          <mxGeometry x="10" y="180" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="goods_receipts" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#15803D;fontColor=#134E2A;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;goods_receipts&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;UK gr_code&lt;br&gt;FK po_code&lt;br&gt;ownership&lt;/font&gt;" vertex="1">
+          <mxGeometry x="220" y="180" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="journal_lines" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E6F0FA;strokeColor=#1D4ED8;fontColor=#153A63;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;journal_lines&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;FK journal_id&lt;br&gt;FK account_code&lt;br&gt;debit · credit&lt;/font&gt;" vertex="1">
+          <mxGeometry x="430" y="180" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="vendor_bills" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#15803D;fontColor=#134E2A;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;vendor_bills&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;UK bill_no&lt;br&gt;REF po_code · gr_code&lt;br&gt;status&lt;/font&gt;" vertex="1">
+          <mxGeometry x="10" y="315" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="invoices" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#B45309;fontColor=#6B3A05;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;invoices&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;UK invoice_no&lt;br&gt;sales_order_code&lt;br&gt;status&lt;/font&gt;" vertex="1">
+          <mxGeometry x="220" y="315" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="customer_advances" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#B45309;fontColor=#6B3A05;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;customer_advances&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;REF sales_order_code&lt;br&gt;amount · applied&lt;/font&gt;" vertex="1">
+          <mxGeometry x="430" y="315" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="invoice_items" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#B45309;fontColor=#6B3A05;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;invoice_items&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;FK invoice_id&lt;br&gt;product_code · lot_no&lt;/font&gt;" vertex="1">
+          <mxGeometry x="10" y="450" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="payments" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#B45309;fontColor=#6B3A05;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;payments&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;UK payment_no&lt;br&gt;reference_type · reference_id&lt;br&gt;status&lt;/font&gt;" vertex="1">
+          <mxGeometry x="220" y="450" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="credit_notes" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#B45309;fontColor=#6B3A05;fontSize=13;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontFamily=Noto Sans;" value="&lt;b&gt;credit_notes&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;PK id&lt;br&gt;REF complaint_id&lt;br&gt;FK invoice_id&lt;br&gt;amount&lt;/font&gt;" vertex="1">
+          <mxGeometry x="430" y="450" width="160" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="e_1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" source="purchase_orders" target="goods_receipts" value="1:N">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_2" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;exitX=0.2;exitY=1;entryX=0.8;entryY=0;" edge="1" source="goods_receipts" target="vendor_bills" value="1:N">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_3" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" source="journal_entries" target="journal_lines" value="1:N">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_4" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;exitX=0.2;exitY=1;entryX=0.8;entryY=0;" edge="1" source="invoices" target="invoice_items" value="1:N">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_5" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" source="invoices" target="payments" value="1:N">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_6" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;exitX=0.8;exitY=1;entryX=0.2;entryY=0;" edge="1" source="invoices" target="credit_notes" value="1:N">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_7" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" source="customer_advances" target="invoices" value="N:1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_8" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;dashed=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" source="budget_reservations" target="payroll_accruals" value="release">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_9" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=none;endFill=0;startArrow=none;startFill=0;strokeColor=#64748B;fontSize=10;labelBackgroundColor=#FFFFFF;fontFamily=Noto Sans;dashed=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" source="payroll_accruals" target="journal_entries" value="posting">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="note" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=10;fontColor=#475569;fontFamily=Noto Sans;" value="Entitas inti dan relasi kunci; daftar lengkap tabel ada di Tabel 2.1." vertex="1">
+          <mxGeometry x="10" y="0" width="580" height="24" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

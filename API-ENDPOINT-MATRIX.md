@@ -1,0 +1,128 @@
+# Matriks Endpoint API — Empat Divisi
+
+PT Panata Jaya Mandiri · Integrasi Aplikasi Korporasi · 2026-11-24
+
+Dokumen ini adalah ringkasan turunan dari `HASIL-DISKUSI-FINAL.md`, `API-CONTRACT.md`, `SINKRONISASI-4-DIVISI.md`, dan transkrip `proposal-final/*.md`. Dokumen ini **bukan sumber kebenaran**: untuk kontrak atau keputusan, rujuk ke tiga dokumen kanonik di atas. Semua alur adalah asumsi simulasi praktikum, bukan klaim atas proses aktual dan bukan klaim kesiapan produksi.
+
+---
+
+## Tabel A — Resource × 4 divisi
+
+Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penanda `(stale)` berarti path di PDF berbeda dengan final kanonik; `—` berarti tidak ada path untuk resource itu di PDF bersangkutan.
+
+| Resource | Final kanonik | CRM | SCM | HRM | Keuangan | Internal/callback | Status |
+|---|---|---|---|---|---|---|---|
+| Credit check | `POST /v1/credit-checks` | `POST /credit-check` (stale) | — | — | `POST /v1/credit-checks` | — | Final |
+| Customer advance | `POST /v1/customer-advances` | — | — | — | `POST /v1/customer-advances` | — | Final |
+| Invoice | `POST /v1/invoices` | `POST /invoices` (stale) | — | — | `POST /v1/invoices` | `POST /api/v1/external/invoices/{invoice_no}/payment-callback`; `PATCH /sales-orders/{id}/status` | Final |
+| Credit note | `POST /v1/credit-notes` | — | — | — | `POST /v1/credit-notes` | — | Final |
+| Vendor debit note | `POST /api/v1/external/vendor-debit-notes/{debit_note_no}` | — | — | — | — | `POST /api/v1/external/vendor-debit-notes/{debit_note_no}` | Final |
+| Purchase order | `POST /v1/purchase-orders` | — | `POST /api/finance/purchase-requests` (stale) | — | `POST /v1/purchase-orders` | — | Final |
+| Goods receipt | `POST /v1/goods-receipts` | — | — | — | `POST /v1/goods-receipts` | — | Final |
+| Vendor bill | `POST /v1/vendor-bills` | — | `POST /api/finance/supplier-bills` (stale) | — | `POST /v1/vendor-bills` | `POST /api/v1/external/vendor-bills/{bill_no}/status` | Final |
+| Material budget reservation | `POST /v1/material-budget-reservations` | — | — | — | `POST /v1/material-budget-reservations` | — | Final |
+| Material consumption | `POST /v1/material-consumptions` | — | — | — | `POST /v1/material-consumptions` | — | Final |
+| Production cost | `POST /v1/production-costs` | — | — | — | `POST /v1/production-costs` | — | Final |
+| Budget reservation HRM | `POST /v1/budget-reservations` | — | — | — | `POST /v1/budget-reservations` | — | Final |
+| Payroll accrual | `POST /v1/payroll-accruals` | — | — | — | `POST /v1/payroll-accruals` | `POST /api/v1/external/payroll/{batch_code}/payment-callback` | Final |
+| Payroll status | `GET /v1/payroll-accruals/{run_id}` | — | — | — | — | `GET /v1/payroll-accruals/{run_id}` | Final |
+| Sisa anggaran | `GET /v1/budgets/{cost_center}/remaining` | — | — | — | — | `GET /v1/reports/budget` | Final |
+| Laporan aging | `GET /v1/reports/aging` | — | — | — | — | `GET /v1/reports/aging` | Final |
+| Quality complaint | `POST /quality-complaints` | `POST /quality-complaints` | — | — | — | callback `PATCH /complaints/{id}/status` | Final |
+| Quality complaint callback | `PATCH /complaints/{id}/status` | `PATCH /complaints/{id}/status` | — | — | — | — | Final |
+| Production request | `POST /production-requests` | `POST /production-requests` | `POST /api/scm/production-requests` (stale) | — | — | — | Final (path; payload terbuka) |
+
+Transkrip HRM tidak mencantumkan path konkret; rincian nama endpoint dan field masih disepakati bersama kelompok besar. Transkrip Keuangan sudah memakai path final untuk endpoint yang di-serve, tetapi tidak merinci `GET /v1/payroll-accruals/{run_id}`, `GET /v1/budgets/{cost_center}/remaining`, dan `GET /v1/reports/aging` pada tabel endpointnya.
+
+---
+
+## Tabel B — Endpoint internal Keuangan dan callback ke mitra
+
+| Endpoint | Method | Pemanggil | Penerima | Key | Fungsi |
+|---|---|---|---|---|---|
+| `/oauth/token` | POST | semua mitra | Keuangan | — | Tukar kredensial demo menjadi token |
+| `/v1/payments` | POST | internal (maker) | Keuangan | `payment:{reference_type}:{reference_id}` | Buat pembayaran |
+| `/v1/payments/{id}/approve` | POST | internal (checker) | Keuangan | `payment-approve:{payment_id}` | Setujui pembayaran |
+| `/v1/periods/{period}/close` | POST | internal | Keuangan | `period-close:{period}` | Tutup buku periode |
+| `/v1/reports/profit-loss` | GET | internal | Keuangan | — | Laba rugi dari jurnal |
+| `/v1/reports/balance-sheet` | GET | internal | Keuangan | — | Neraca dari jurnal |
+| `/v1/reports/aging` | GET | CRM | Keuangan | — | Ringkasan per customer per bucket |
+| `/v1/reports/budget` | GET | HRM, SCM | Keuangan | — | Sisa anggaran per cost center |
+| `/v1/payroll-accruals/{run_id}` | GET | HRM | Keuangan | — | Cek status accrual |
+| `/v1/budgets/{cost_center}/remaining` | GET | HRM, SCM | Keuangan | — | Sisa anggaran untuk blokir pengiriman |
+| `/api/v1/external/payroll/{batch_code}/payment-callback` | POST | Keuangan | HRM | `payroll-accrual:{payroll_run_id}:{period}` | Kirim `PaymentStatus` payroll |
+| `/sales-orders/{id}/status` | PATCH | Keuangan | CRM | — | Ubah status menjadi `COMPLETED` saat invoice lunas |
+| `/api/v1/external/invoices/{invoice_no}/payment-callback` | POST | Keuangan | CRM | `invoice:{sales_order_id}` | Kirim `PaymentStatus` invoice |
+| `/api/v1/external/vendor-bills/{bill_no}/status` | POST | Keuangan | SCM | `vendor-bill:{supplier_invoice_no}` | Kirim status pelunasan tagihan |
+| `/api/v1/external/vendor-debit-notes/{debit_note_no}` | POST | Keuangan | SCM | `vendor-debit-note:{complaint_id}` | Kirim klaim balik `VendorDebitNote` |
+
+Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH /sales-orders/{id}/status` bukan mutasi uang sehingga tidak menetapkan key tersendiri. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM.
+
+---
+
+## Tabel C — Idempotency key
+
+| No | Peristiwa | Idempotency-Key | Endpoint terkait |
+|---:|---|---|---|
+| 1 | Reservasi gaji | `budget-reservation:{manpower_request_id}` | `POST /v1/budget-reservations` |
+| 2 | Reservasi bahan | `material-budget:{po_code}` | `POST /v1/material-budget-reservations` |
+| 3 | Credit check | `credit-check:{sales_order_id}` | `POST /v1/credit-checks` |
+| 4 | Customer advance (DP) | `customer-advance:{sales_order_id}` | `POST /v1/customer-advances` |
+| 5 | Invoice | `invoice:{sales_order_id}` | `POST /v1/invoices` |
+| 6 | Credit note | `credit-note:{complaint_id}` | `POST /v1/credit-notes` |
+| 7 | Vendor debit note | `vendor-debit-note:{complaint_id}` | `POST /api/v1/external/vendor-debit-notes/{debit_note_no}` |
+| 8 | Purchase order | `purchase-order:{po_code}` | `POST /v1/purchase-orders` |
+| 9 | Goods receipt | `goods-receipt:{gr_code}` | `POST /v1/goods-receipts` |
+| 10 | Vendor bill | `vendor-bill:{supplier_invoice_no}` | `POST /v1/vendor-bills` |
+| 11 | Material consumption | `material-consumption:{consumption_id}` | `POST /v1/material-consumptions` |
+| 12 | Production cost | `production-cost:{order_code}` | `POST /v1/production-costs` |
+| 13 | Payroll accrual | `payroll-accrual:{payroll_run_id}:{period}` | `POST /v1/payroll-accruals` |
+| 14 | Pembayaran | `payment:{reference_type}:{reference_id}` | `POST /v1/payments` |
+| 15 | Persetujuan pembayaran | `payment-approve:{payment_id}` | `POST /v1/payments/{id}/approve` |
+| 16 | Period close | `period-close:{period}` | `POST /v1/periods/{period}/close` |
+| — | Callback (semua) | key asli peristiwa, bukan key baru | callback Keuangan ke HRM, CRM, dan SCM |
+
+Aturan: key sama + payload sama menghasilkan response lama; key sama + payload beda ditolak `409`. Callback yang gagal masuk antrean retry dengan key asli.
+
+---
+
+## Tabel D — Pemetaan status
+
+| Objek | Status internal | Status boundary | Catatan |
+|---|---|---|---|
+| Invoice (Keuangan) | `ISSUED → PARTIALLY_PAID → PAID` | `UNPAID → PARTIAL → PAID` | Callback wajib memakai `PARTIAL`, bukan `PARTIALLY_PAID`; `OVERDUE` dihitung saat dibaca |
+| Payroll batch (HRM) | `DRAFT → MENUNGGU_PEMBAYARAN → PAID` | `UNPAID → PAID / FAILED` | Transisi awal oleh HRM, pelunasan oleh Keuangan |
+| Payroll (Keuangan) | `POSTED → PAID` | `UNPAID → PAID / FAILED` | `FAILED` dibaca dari data pembayaran, bukan status entitas; `FAILED` tidak mengubah `POSTED` |
+| Vendor bill (SCM/Keuangan) | `MATCHED → UNPAID → PAID` | `UNPAID → PAID` | Transisi oleh Keuangan |
+
+Status internal tiap modul tidak diganti. Nilai yang dibawa callback selalu memakai enum boundary.
+
+---
+
+## Tabel E — Identifier payroll
+
+`run_id`, `payroll_run_id`, dan `batch_code` adalah nilai bisnis yang sama; yang berbeda hanya tempat pemakaiannya.
+
+| Identifier | Nilai contoh (demo) | Dipakai di | Keterangan |
+|---|---|---|---|
+| `run_id` | `PAY-2026-11` | `GET /v1/payroll-accruals/{run_id}` | Parameter path pada pengecekan status accrual |
+| `payroll_run_id` | `PAY-2026-11` | `payroll-accrual:{payroll_run_id}:{period}` | Penanda peristiwa pada idempotency key saat `POST /v1/payroll-accruals` |
+| `batch_code` | `PAY-2026-11` | `POST /api/v1/external/payroll/{batch_code}/payment-callback` | Penanda batch pada callback Keuangan ke HRM |
+| Narasi HRM | `PAY-2026-11` | teks proposal HRM ("rekap payroll", "status pembayaran gaji") | Transkrip HRM belum menetapkan nama field; ketiga identifier di atas merujuk nilai bisnis yang sama |
+
+---
+
+## Item terbuka
+
+Enam item berikut belum menjadi keputusan final (`SINKRONISASI-4-DIVISI.md` §6). Tiga path sudah final — `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` — tetapi bentuk payload `production-requests` masih terbuka.
+
+| Item | Alasan | Pemilik keputusan |
+|---|---|---|
+| Bentuk `production-requests` per order atau per item | Belum ada kesepakatan di `HASIL-DISKUSI-FINAL`; path final, payload terbuka | CRM + SCM |
+| Status pembatalan sales order | Masih pertanyaan terbuka di proposal CRM | CRM + Keuangan |
+| Format `payroll_run_id` dan `period` | Disebut belum disinkron di `AGENTS.md` | HRM + Keuangan |
+| Nominal `MaterialBudgetReservation` | Batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
+| Persentase DP | Contoh memakai 30%, aturan hanya menyebut wajib | CRM + Keuangan |
+| Path `/employees?role=sales` | Belum masuk `API-CONTRACT` | HRM + CRM |
+
+Item pada tabel ini tidak boleh ditulis sebagai keputusan final di proposal mana pun; tandai sebagai usulan.

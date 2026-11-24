@@ -1,0 +1,50 @@
+digraph gambar_2_3_1 {
+	bgcolor=white dpi=130 fontname="Noto Sans" nodesep=0.35 rankdir=TB ranksep=0.60 splines=spline
+	node [fontname="Noto Sans" fontsize=14 margin="0.18,0.10" penwidth=1.1 shape=box style="rounded,filled"]
+	edge [arrowsize=0.65 color="#64748B" fontname="Noto Sans" fontsize=11 penwidth=1.1]
+	nodesep=0.20 ranksep=0.26 splines=polyline
+	node [fontsize=11 margin="0.07,0.04"]
+	start [label=Mulai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	accrual [label="HRM hitung + kirim PayrollAccrual
+POST /v1/payroll-accruals" color="#6D28D9" fillcolor="#EDE9FE" fontcolor="#3B1A75" shape=box style=filled]
+	d1 [label="Total rekap
+cocok?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	mismatch [label="422 PAYROLL_TOTAL_MISMATCH
+kirim ulang" color="#B91C1C" fillcolor="#FEE2E2" fontcolor="#7F1D1D" shape=box style=filled]
+	post [label="Jurnal accrual
+Dr Beban Gaji / Cr Utang Gaji
+status POSTED" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	d2 [label="Maker–checker
+setujui?" color="#C27914" fillcolor="#FFF1D6" fontcolor="#7A4A05" shape=diamond style="rounded,filled"]
+	fail [label="Gagal bayar
+status tetap POSTED" color="#B91C1C" fillcolor="#FEE2E2" fontcolor="#7F1D1D" shape=box style=filled]
+	pay [label="Transfer dana
+status PAID" color="#047857" fillcolor="#D1FAE5" fontcolor="#065F46" shape=box style=filled]
+	callback [label="Kirim PaymentStatus
+PAID / FAILED" color="#1D4ED8" fillcolor="#E6F0FA" fontcolor="#153A63" shape=box style=filled]
+	hrm_status [label="HRM terima PaymentStatus
+PAID: slip gaji dicetak" color="#6D28D9" fillcolor="#EDE9FE" fontcolor="#3B1A75" shape=box style=filled]
+	end [label=Selesai color="#1E293B" fillcolor="#1E293B" fontcolor="#FFFFFF" shape=box style="rounded,filled" width=0.9]
+	start -> accrual
+	accrual -> d1
+	d1 -> post [label=Ya color="#047857"]
+	d1 -> mismatch [label=Tidak color="#B91C1C"]
+	mismatch -> accrual [label="kirim ulang" color="#B91C1C" constraint=false style=dashed]
+	post -> d2
+	d2 -> pay [label=Ya color="#047857"]
+	d2 -> fail [label=Tidak color="#B91C1C"]
+	pay -> callback
+	fail -> callback
+	callback -> hrm_status
+	hrm_status -> end
+	{
+		rank=same
+		post
+		mismatch
+	}
+	{
+		rank=same
+		pay
+		fail
+	}
+}

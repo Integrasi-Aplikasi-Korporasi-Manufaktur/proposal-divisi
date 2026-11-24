@@ -1,0 +1,6 @@
+__pycache__/
+*.py[oc]
+*.Zone.Identifier
+*:Zone.Identifier
+.$*.bkp
+.DS_Store
