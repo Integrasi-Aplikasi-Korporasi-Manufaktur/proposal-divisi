@@ -46,8 +46,9 @@ Transkrip HRM tidak mencantumkan path konkret; rincian nama endpoint dan field m
 | `/v1/journal-entries` | GET | internal | Keuangan | — | Daftar jurnal dengan filter periode/akun |
 | `/v1/journal-entries/{entry_id}` | GET | internal | Keuangan | — | Detail satu jurnal |
 | `/v1/payments` | POST | internal (maker) | Keuangan | `payment:{reference_type}:{reference_id}` | Buat pembayaran |
-| `/v1/payments/{id}/approve` | POST | internal (checker) | Keuangan | `payment-approve:{payment_id}` | Setujui pembayaran |
+| `/v1/payments/{payment_id}/approve` | POST | internal (checker) | Keuangan | `payment-approve:{payment_id}` | Setujui pembayaran |
 | `/v1/periods/{period}/close` | POST | internal | Keuangan | `period-close:{period}` | Tutup buku periode |
+| `/v1/periods/{period}/reopen` | POST | internal | Keuangan | — | Buka buku dengan `approval_ref` |
 | `/v1/reports/profit-loss` | GET | internal | Keuangan | — | Laba rugi dari jurnal |
 | `/v1/reports/balance-sheet` | GET | internal | Keuangan | — | Neraca dari jurnal |
 | `/v1/reports/aging` | GET | CRM | Keuangan | — | Ringkasan per customer per bucket |
@@ -60,7 +61,7 @@ Transkrip HRM tidak mencantumkan path konkret; rincian nama endpoint dan field m
 | `/api/v1/external/vendor-bills/{bill_no}/status` | POST | Keuangan | SCM | `vendor-bill:{supplier_invoice_no}` | Kirim status pelunasan tagihan |
 | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | POST | Keuangan | SCM | `vendor-debit-note:{complaint_id}` | Kirim klaim balik `VendorDebitNote` |
 
-Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH /sales-orders/{id}/status` bukan mutasi uang sehingga tidak menetapkan key tersendiri. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM.
+Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH /sales-orders/{id}/status` bukan mutasi uang sehingga tidak menetapkan key tersendiri. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM. Catatan implementasi: kode Keuangan belum memanggil `PATCH /sales-orders/{id}/status`; status pelunasan invoice hanya dikirim lewat payment-callback CRM. Segmen `{batch_code}` pada callback HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
 
 ---
 
@@ -70,7 +71,7 @@ Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH
 |---:|---|---|---|
 | 1 | Reservasi gaji | `budget-reservation:{manpower_request_id}` | `POST /v1/budget-reservations` |
 | 2 | Reservasi bahan | `material-budget:{po_code}` | `POST /v1/material-budget-reservations` |
-| 3 | Credit check | `credit-check:{sales_order_id}` | `POST /v1/credit-checks` |
+| 3 | Credit check | `credit-check:{sales_order_id}` (opsional; endpoint stateless) | `POST /v1/credit-checks` |
 | 4 | Customer advance (DP) | `customer-advance:{sales_order_id}` | `POST /v1/customer-advances` |
 | 5 | Invoice | `invoice:{sales_order_id}` | `POST /v1/invoices` |
 | 6 | Credit note | `credit-note:{complaint_id}` | `POST /v1/credit-notes` |
@@ -82,7 +83,7 @@ Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH
 | 12 | Production cost | `production-cost:{order_code}` | `POST /v1/production-costs` |
 | 13 | Payroll accrual | `payroll-accrual:{payroll_run_id}:{period}` | `POST /v1/payroll-accruals` |
 | 14 | Pembayaran | `payment:{reference_type}:{reference_id}` | `POST /v1/payments` |
-| 15 | Persetujuan pembayaran | `payment-approve:{payment_id}` | `POST /v1/payments/{id}/approve` |
+| 15 | Persetujuan pembayaran | `payment-approve:{payment_id}` | `POST /v1/payments/{payment_id}/approve` |
 | 16 | Period close | `period-close:{period}` | `POST /v1/periods/{period}/close` |
 | — | Callback (semua) | key asli peristiwa, bukan key baru | callback Keuangan ke HRM, CRM, dan SCM |
 

@@ -47,8 +47,9 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | GET | `/v1/payroll-accruals/{run_id}` | HRM | Cek status accrual | — |
 | GET | `/v1/budgets/{cost_center}/remaining` | HRM, SCM | Sisa anggaran per cost center | — |
 | POST | `/v1/payments` | internal (maker) | Buat pembayaran vendor/payroll/customer | `payment:{reference_type}:{reference_id}` |
-| POST | `/v1/payments/{id}/approve` | internal (checker) | Setujui pembayaran | `payment-approve:{payment_id}` |
+| POST | `/v1/payments/{payment_id}/approve` | internal (checker) | Setujui pembayaran | `payment-approve:{payment_id}` |
 | POST | `/v1/periods/{period}/close` | internal | Tutup buku setelah tanggal 5 | `period-close:{period}` |
+| POST | `/v1/periods/{period}/reopen` | internal | Buka buku dengan `approval_ref` | — |
 | GET | `/v1/reports/profit-loss` | internal | Laba rugi dari jurnal | — |
 | GET | `/v1/reports/balance-sheet` | internal | Neraca dari jurnal | — |
 | GET | `/v1/reports/aging` | CRM | Ringkasan per customer per bucket | — |
@@ -57,7 +58,7 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | GET | `/v1/journal-entries` | internal | Daftar jurnal dengan filter periode/akun | — |
 | GET | `/v1/journal-entries/{entry_id}` | internal | Detail satu jurnal | — |
 
-Catatan: `run_id`, `payroll_run_id`, dan `batch_code` adalah nilai bisnis yang sama untuk satu batch payroll.
+Catatan: `run_id`, `payroll_run_id`, dan `batch_code` adalah nilai bisnis yang sama untuk satu batch payroll. `POST /v1/credit-checks` dan `POST /v1/discounts/calculate` adalah kalkulasi stateless; header `Idempotency-Key` boleh dikirim tetapi tidak diwajibkan kode Keuangan.
 
 ### 2.1 Payload `POST /v1/invoices`
 
@@ -86,7 +87,7 @@ Respons `201`: `invoice_id`, `invoice_no` (`INV-{sales_order_id}`), `status` (`I
 }
 ```
 
-Respons `200`: `decision` `APPROVED`/`REJECTED`, `reason`, `exposure_minor`, `remaining_limit_minor`, `unpaid_invoices_minor`, `advance_available_minor`. `unpaid_invoices_minor` adalah sisa piutang setelah DP terpakai; `exposure = max(0, piutang belum lunas + order_amount - advance tersedia)`; keputusan `REJECTED` bila `remaining_limit_minor < 0`.
+Respons `200`: `decision` `APPROVED`/`REJECTED`, `reason`, `exposure_minor`, `remaining_limit_minor`, `unpaid_invoices_minor`, `advance_available_minor`. `unpaid_invoices_minor` adalah sisa piutang setelah DP terpakai; `exposure = max(0, piutang belum lunas + order_amount - advance tersedia)`; keputusan `REJECTED` bila `remaining_limit_minor < 0`. Endpoint stateless: `Idempotency-Key` tidak diwajibkan dan aman diulang.
 
 ### 2.3 Payload `POST /v1/customer-advances`
 
@@ -131,7 +132,7 @@ Query `as_of` (ISO date, default hari ini). Respons: `buckets_minor` dan `custom
 
 Respons `201`: `payment_id`, `status` `PENDING`, `maker`, `amount_minor`, `currency`. Key `payment:{reference_type}:{reference_id}`. `reference_type` yang didukung: `INVOICE`, `VENDOR_BILL`, `PAYROLL`, `PAYROLL_PPH21`, `PAYROLL_BPJS`; tipe lain → `422 REFERENCE_TYPE_UNSUPPORTED`. Untuk `PAYROLL_PPH21`/`PAYROLL_BPJS`, `reference_id` adalah `run_id` payroll. Melebihi sisa kewajiban → `422 PAYMENT_EXCEEDS_RECEIVABLE`.
 
-### 2.7 `POST /v1/payments/{id}/approve`
+### 2.7 `POST /v1/payments/{payment_id}/approve`
 
 Tanpa body. Checker diambil dari token; `maker == checker` → `422 SELF_APPROVAL`; status bukan `PENDING` → `409 PAYMENT_NOT_PENDING`. Respons `200`: `status` `PAID`, `checker`, `reference_status`, `journal_entry_id`. Jurnal menyesuaikan tipe: invoice `Dr Kas / Cr Piutang`; vendor bill `Dr Utang Usaha / Cr Kas`; payroll net `Dr Utang Gaji / Cr Kas`; remitansi `Dr Utang PPh 21` atau `Dr Utang BPJS / Cr Kas`. Key `payment-approve:{payment_id}`. Callback CRM/HRM memakai key asli peristiwa; status boundary `UNPAID`/`PARTIAL`/`PAID`.
 
@@ -158,6 +159,8 @@ Body `{"approval_ref": "..."}`. Periode harus `CLOSED`, selain itu `409 PERIOD_N
 | CRM | POST | `/api/v1/external/invoices/{invoice_no}/payment-callback` | API key atau Bearer sesuai konfigurasi CRM | Kirim `PaymentStatus` invoice |
 | SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Bearer/API key sesuai konfigurasi SCM | Kirim status pelunasan tagihan |
 | SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Bearer/API key sesuai konfigurasi SCM | Kirim VendorDebitNote hasil komplain kualitas |
+
+Catatan implementasi: `PATCH /sales-orders/{id}/status` adalah keputusan lintas divisi, tetapi kode Keuangan belum memanggilnya; status pelunasan invoice saat ini hanya dikirim lewat payment-callback CRM. Segmen `{batch_code}` pada path HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
 
 Payload callback yang dibaca mitra:
 
