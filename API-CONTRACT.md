@@ -48,7 +48,7 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | GET | `/v1/budgets/{cost_center}/remaining` | HRM, SCM | Sisa anggaran per cost center | — |
 | POST | `/v1/payments` | internal (maker) | Buat pembayaran vendor/payroll/customer | `payment:{reference_type}:{reference_id}` |
 | POST | `/v1/payments/{payment_id}/approve` | internal (checker) | Setujui pembayaran | `payment-approve:{payment_id}` |
-| POST | `/v1/periods/{period}/close` | internal | Tutup buku setelah tanggal 5 | `period-close:{period}` |
+| POST | `/v1/periods/{period}/close` | internal | Tutup buku setelah tanggal 5 | — (tanpa key) |
 | POST | `/v1/periods/{period}/reopen` | internal | Buka buku dengan `approval_ref` | — |
 | GET | `/v1/reports/profit-loss` | internal | Laba rugi dari jurnal | — |
 | GET | `/v1/reports/balance-sheet` | internal | Neraca dari jurnal | — |
@@ -160,7 +160,7 @@ Body `{"approval_ref": "..."}`. Periode harus `CLOSED`, selain itu `409 PERIOD_N
 | SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Bearer/API key sesuai konfigurasi SCM | Kirim status pelunasan tagihan |
 | SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Bearer/API key sesuai konfigurasi SCM | Kirim VendorDebitNote hasil komplain kualitas |
 
-Catatan implementasi: `PATCH /sales-orders/{id}/status` adalah keputusan lintas divisi, tetapi kode Keuangan belum memanggilnya; status pelunasan invoice saat ini hanya dikirim lewat payment-callback CRM. Segmen `{batch_code}` pada path HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
+Catatan implementasi: `PATCH /sales-orders/{id}/status` dipanggil setiap invoice mencapai `PAID` (approval pembayaran atau DP yang menutup seluruh tagihan), setelah payment-callback, dengan body `{"status":"COMPLETED"}` dan key antrean `sales-order-status:{sales_order_id}`. CRM hanya menerima transisi `SHIPPED → COMPLETED` dan menolak `409` bila `invoice_id` belum tercatat; antrean me-retry semua respons non-2xx, termasuk `401`/`403`. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` milik CRM supaya key dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada path HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
 
 Payload callback yang dibaca mitra:
 
@@ -229,7 +229,7 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 
 Payload HRM juga boleh memuat `request_code`, `department_code`, `amount_minor`, `requester_system`, `position_title`, dan `reason`. `request_code`, jika ada, harus sama dengan `manpower_request_id`; `amount_minor`, jika ada, harus sama dengan `headcount * estimated_salary_minor`; selain itu `400 PAYLOAD_INVALID`. Nominal yang diposting tetap dihitung Keuangan dari `headcount * estimated_salary_minor`.
 
-Respons `201`: `reservation_id`, `kind`, `status` (`APPROVED`/`PENDING_APPROVAL`), `amount_minor`, `remaining_minor`. Anggaran kurang → `422 BUDGET_INSUFFICIENT` tanpa reservasi. Key `budget-reservation:{manpower_request_id}` dan `material-budget:{po_code}`.
+Respons `201`: `reservation_id`, `kind`, `status` (`APPROVED`/`PENDING_APPROVAL`), `amount_minor`, `remaining_minor`. Anggaran kurang → `422 BUDGET_INSUFFICIENT` tanpa reservasi. Key `budget-reservation:{manpower_request_id}` dan `material-budget:{po_code}`. Untuk `kind` `MATERIAL`, endpoint ini dan `POST /v1/purchase-orders` berbagi satu reservasi per `po_code`: pemanggilan kedua memakai reservasi yang ada bila nominalnya sama, dan menolak `409 RESERVATION_AMOUNT_MISMATCH` bila berbeda. Reservasi yang sudah dilepas (setelah vendor bill atau konsumsi) tidak bisa dipakai ulang.
 
 Anggaran disimpan per `(cost_center, period)`. `GET /v1/budgets/{cost_center}/remaining?period=YYYY-MM` menghitung sisa untuk cost center dan periode itu; tanpa `period`, dijumlahkan seluruh periode. Periode tanpa baris anggaran → `404 BUDGET_NOT_FOUND`; cost center tidak ada → `404 COST_CENTER_NOT_FOUND`. Respons memuat `cost_center`, `period` bila dikirim, dan `remaining_minor`. `GET /v1/reports/budget` menerima `?period=YYYY-MM` dan mengembalikan map `budgets`; tanpa `period`, laporan mengagregasi seluruh periode.
 
@@ -239,7 +239,7 @@ Anggaran disimpan per `(cost_center, period)`. `GET /v1/budgets/{cost_center}/re
 {"po_code":"PO-1","supplier_code":"SUP-001","cost_center":"PRD-01","period":"2026-11","items":[{"item_code":"BRG-A","qty":1000,"unit_price_minor":100000}],"currency":"IDR"}
 ```
 
-PO membentuk `MaterialBudgetReservation` dengan key `material-budget:{po_code}` dan key endpoint `purchase-order:{po_code}`. GR memakai `gr_code`, `po_code`, `items`, `ownership` (`BUYER`/`SUPPLIER`), key `goods-receipt:{gr_code}`. PO tidak ada → `404 PO_NOT_FOUND`; data tidak cocok → `422 GOODS_RECEIPT_MISMATCH`. Cermin PO/GR disimpan di proses; tidak durabel setelah restart (gelombang 2).
+PO membentuk `MaterialBudgetReservation` dengan key `material-budget:{po_code}` dan key endpoint `purchase-order:{po_code}`. Bila reservasi untuk `po_code` itu sudah ada dengan nominal sama, PO memakainya; nominal berbeda → `409 RESERVATION_AMOUNT_MISMATCH`. GR memakai `gr_code`, `po_code`, `items`, `ownership` (`BUYER`/`SUPPLIER`), key `goods-receipt:{gr_code}`. PO tidak ada → `404 PO_NOT_FOUND`; data tidak cocok → `422 GOODS_RECEIPT_MISMATCH`. Cermin PO/GR disimpan di proses; tidak durabel setelah restart (gelombang 2).
 
 ### 2.13 `POST /v1/vendor-bills`
 

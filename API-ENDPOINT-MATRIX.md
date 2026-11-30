@@ -47,7 +47,7 @@ Transkrip HRM tidak mencantumkan path konkret; rincian nama endpoint dan field m
 | `/v1/journal-entries/{entry_id}` | GET | internal | Keuangan | — | Detail satu jurnal |
 | `/v1/payments` | POST | internal (maker) | Keuangan | `payment:{reference_type}:{reference_id}` | Buat pembayaran |
 | `/v1/payments/{payment_id}/approve` | POST | internal (checker) | Keuangan | `payment-approve:{payment_id}` | Setujui pembayaran |
-| `/v1/periods/{period}/close` | POST | internal | Keuangan | `period-close:{period}` | Tutup buku periode |
+| `/v1/periods/{period}/close` | POST | internal | Keuangan | — (tanpa key) | Tutup buku periode |
 | `/v1/periods/{period}/reopen` | POST | internal | Keuangan | — | Buka buku dengan `approval_ref` |
 | `/v1/reports/profit-loss` | GET | internal | Keuangan | — | Laba rugi dari jurnal |
 | `/v1/reports/balance-sheet` | GET | internal | Keuangan | — | Neraca dari jurnal |
@@ -56,12 +56,12 @@ Transkrip HRM tidak mencantumkan path konkret; rincian nama endpoint dan field m
 | `/v1/payroll-accruals/{run_id}` | GET | HRM | Keuangan | — | Cek status accrual |
 | `/v1/budgets/{cost_center}/remaining` | GET | HRM, SCM | Keuangan | — | Sisa anggaran untuk blokir pengiriman |
 | `/api/v1/external/payroll/{batch_code}/payment-callback` | POST | Keuangan | HRM | `payroll-accrual:{payroll_run_id}:{period}` | Kirim `PaymentStatus` payroll |
-| `/sales-orders/{id}/status` | PATCH | Keuangan | CRM | — | Ubah status menjadi `COMPLETED` saat invoice lunas |
+| `/sales-orders/{id}/status` | PATCH | Keuangan | CRM | `sales-order-status:{sales_order_id}` | Ubah status menjadi `COMPLETED` saat invoice lunas |
 | `/api/v1/external/invoices/{invoice_no}/payment-callback` | POST | Keuangan | CRM | `invoice:{sales_order_id}` | Kirim `PaymentStatus` invoice |
 | `/api/v1/external/vendor-bills/{bill_no}/status` | POST | Keuangan | SCM | `vendor-bill:{supplier_invoice_no}` | Kirim status pelunasan tagihan |
 | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | POST | Keuangan | SCM | `vendor-debit-note:{complaint_id}` | Kirim klaim balik `VendorDebitNote` |
 
-Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH /sales-orders/{id}/status` bukan mutasi uang sehingga tidak menetapkan key tersendiri. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM. Catatan implementasi: kode Keuangan belum memanggil `PATCH /sales-orders/{id}/status`; status pelunasan invoice hanya dikirim lewat payment-callback CRM. Segmen `{batch_code}` pada callback HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
+Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH /sales-orders/{id}/status` memakai key antrean `sales-order-status:{sales_order_id}` agar retry tidak menumpuk. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM. Catatan implementasi: PATCH diantrekan setiap invoice mencapai `PAID`, setelah payment-callback; CRM menolak `409` bila order belum `SHIPPED` atau `invoice_id` belum tercatat, dan antrean me-retry. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` agar dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada callback HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
 
 ---
 
@@ -84,7 +84,8 @@ Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH
 | 13 | Payroll accrual | `payroll-accrual:{payroll_run_id}:{period}` | `POST /v1/payroll-accruals` |
 | 14 | Pembayaran | `payment:{reference_type}:{reference_id}` | `POST /v1/payments` |
 | 15 | Persetujuan pembayaran | `payment-approve:{payment_id}` | `POST /v1/payments/{payment_id}/approve` |
-| 16 | Period close | `period-close:{period}` | `POST /v1/periods/{period}/close` |
+| 16 | Period close | — (tanpa key) | `POST /v1/periods/{period}/close` |
+| 17 | Status sales order | `sales-order-status:{sales_order_id}` | `PATCH /sales-orders/{id}/status` |
 | — | Callback (semua) | key asli peristiwa, bukan key baru | callback Keuangan ke HRM, CRM, dan SCM |
 
 Aturan: key sama + payload sama menghasilkan response lama; key sama + payload beda ditolak `409`. Callback yang gagal masuk antrean retry dengan key asli.
