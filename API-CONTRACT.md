@@ -1,6 +1,6 @@
 # Kontrak API Keuangan — Versi Proposal
 
-PT Panata Jaya Mandiri · Integrasi Aplikasi Korporasi · 2026-11-20
+PT Panata Jaya Mandiri · Integrasi Aplikasi Korporasi · 2026-11-30
 
 Dokumen ini merangkum **apa yang bisa dilakukan modul Keuangan** dan **endpoint yang dipakai** sebelum kode ditulis. Sumber keputusan: `HASIL-DISKUSI-FINAL.md`. Semua alur adalah asumsi simulasi praktikum. Ini bukan klaim kesiapan produksi.
 
@@ -21,6 +21,7 @@ Dokumen ini merangkum **apa yang bisa dilakukan modul Keuangan** dan **endpoint 
 | F9 | Mengunci periode dan menyetujui pembayaran | Staf dan manager Keuangan | `PERIOD_CLOSED`, maker–checker, approval bertingkat |
 | F10 | Menyediakan laporan dan ringkasan | Staf, CRM, SCM | Laba rugi, neraca, `aging`, sisa anggaran |
 | F11 | Mengamankan dan mencatat integrasi | Semua mitra | Token demo, `X-Request-ID`, *audit log* append-only tanpa token |
+| F12 | Menghitung diskon quotation | CRM | Persen diskon per item, dihitung stateless |
 
 ---
 
@@ -52,22 +53,127 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` kecuali `
 | GET | `/v1/reports/balance-sheet` | internal | Neraca dari jurnal | — |
 | GET | `/v1/reports/aging` | CRM | Ringkasan per customer per bucket | — |
 | GET | `/v1/reports/budget` | HRM, SCM | Sisa anggaran per cost center | — |
+| POST | `/v1/discounts/calculate` | CRM | Hitung persen diskon quotation per item | — |
+| GET | `/v1/journal-entries` | internal | Daftar jurnal dengan filter periode/akun | — |
+| GET | `/v1/journal-entries/{entry_id}` | internal | Detail satu jurnal | — |
 
 Catatan: `run_id`, `payroll_run_id`, dan `batch_code` adalah nilai bisnis yang sama untuk satu batch payroll.
+
+### 2.1 Payload `POST /v1/invoices`
+
+```json
+{
+  "sales_order_id": "SO-1001",
+  "customer_id": "CUST-01",
+  "invoice_date": "2026-11-29",
+  "term_days": 30,
+  "items": [
+    {"description": "Bracket", "quantity": 2, "unit_price_minor": 5000000}
+  ]
+}
+```
+
+Respons `201`: `invoice_id`, `invoice_no` (`INV-{sales_order_id}`), `status` `ISSUED`, `due_date`, `currency` `IDR`, `subtotal_minor`, `tax_minor` (11% bulat ke bawah), `total_minor`, `journal_entry_id`, `items`. Jurnal `Dr Piutang / Cr Pendapatan / Cr PPN Keluar`. Key `invoice:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah berinvoice → `409 INVOICE_EXISTS`; header hilang → `400 IDEMPOTENCY_KEY_REQUIRED`.
+
+### 2.2 Payload `POST /v1/credit-checks`
+
+```json
+{
+  "sales_order_id": "SO-1002",
+  "customer_id": "CUST-01",
+  "credit_limit_minor": 50000000,
+  "order_amount_minor": 20000000
+}
+```
+
+Respons `200`: `decision` `APPROVED`/`REJECTED`, `reason`, `exposure_minor`, `remaining_limit_minor`, `unpaid_invoices_minor`, `advance_available_minor`. `exposure = max(0, piutang belum lunas + order_amount - advance tersedia)`; keputusan `REJECTED` bila `remaining_limit_minor < 0`.
+
+### 2.3 Payload `POST /v1/customer-advances`
+
+```json
+{
+  "sales_order_id": "SO-1002",
+  "customer_id": "CUST-01",
+  "received_on": "2026-11-29",
+  "amount_minor": 5000000
+}
+```
+
+Respons `201`: `advance_id`, `status` `OPEN`, `currency` `IDR`, `amount_minor`, `remaining_minor`, `journal_entry_id`. Jurnal `Dr Kas / Cr CustomerAdvance`. Key `customer-advance:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah punya advance → `409 ADVANCE_EXISTS`.
+
+### 2.4 Payload `POST /v1/credit-notes`
+
+```json
+{
+  "complaint_id": "CMP-1",
+  "invoice_no": "INV-SO-1001",
+  "issued_on": "2026-11-25",
+  "amount_minor": 2250000
+}
+```
+
+Respons `201`: `credit_note_id`, `tax_minor` (11%), `total_minor`, `receivable_minor`, `journal_entry_id`. Jurnal `Dr Retur Penjualan / Dr PPN Keluar / Cr Piutang`. Key `credit-note:{complaint_id}`; total melebihi sisa piutang → `422 CREDIT_NOTE_EXCEEDS_RECEIVABLE`; invoice tidak ada → `404 INVOICE_NOT_FOUND`.
+
+### 2.5 `GET /v1/reports/aging`
+
+Query `as_of` (ISO date, default hari ini). Respons: `buckets_minor` dan `customers[]` dengan `buckets_minor`, `overdue_minor`, `outstanding_minor`. Bucket dihitung dari `due_date`: `0-30`, `31-60`, `61-90`, `>90`; `OVERDUE` dihitung saat dibaca, bukan status tersimpan.
+
+### 2.6 Payload `POST /v1/payments`
+
+```json
+{
+  "reference_type": "INVOICE",
+  "reference_id": "INV-SO-1001",
+  "paid_on": "2026-12-01",
+  "amount_minor": 11100000
+}
+```
+
+Respons `201`: `payment_id`, `status` `PENDING`, `maker`, `amount_minor`, `currency`. Key `payment:{reference_type}:{reference_id}`. `reference_type` yang didukung: `INVOICE`, `VENDOR_BILL`, `PAYROLL`; tipe lain → `422 REFERENCE_TYPE_UNSUPPORTED`. Melebihi sisa kewajiban → `422 PAYMENT_EXCEEDS_RECEIVABLE`.
+
+### 2.7 `POST /v1/payments/{id}/approve`
+
+Tanpa body. Checker diambil dari token; `maker == checker` → `422 SELF_APPROVAL`; status bukan `PENDING` → `409 PAYMENT_NOT_PENDING`. Respons `200`: `status` `PAID`, `checker`, `invoice_status`, `journal_entry_id`. Jurnal `Dr Kas / Cr Piutang`. Key `payment-approve:{payment_id}`. Callback CRM memakai key asli `invoice:{sales_order_id}`; status boundary `UNPAID`/`PARTIAL`/`PAID`.
+
+### 2.8 `POST /v1/periods/{period}/close`
+
+Periode format `YYYY-MM`; baru boleh ditutup setelah tanggal 5 bulan berikutnya, selain itu `422 PERIOD_CLOSE_TOO_EARLY`. Idempoten: periode yang sudah `CLOSED` mengembalikan response tersimpan tanpa audit baru. Respons `200`: `period`, `status` `CLOSED`, `closed_at`, `closed_by`. Audit `period.close`. Mutasi uang pada periode `CLOSED` → `422 PERIOD_CLOSED`.
+
+### 2.9 `POST /v1/periods/{period}/reopen`
+
+Body `{"approval_ref": "..."}`. Periode harus `CLOSED`, selain itu `409 PERIOD_NOT_CLOSED`. Respons `200`: `period`, `status` `OPEN`, `approval_ref`, `reopened_by`. Audit `period.reopen` memuat `before` `CLOSED` dan `after` berisi `approval_ref`.
+
+### 2.10 `GET /v1/reports/profit-loss` dan `GET /v1/reports/balance-sheet`
+
+`profit-loss?period=YYYY-MM` (default bulan berjalan) menghitung dari `journal_lines`: `revenue_minor`, `retur_minor`, `hpp_minor`, `salary_expense_minor`, `repair_expense_minor`, `profit_minor`. `balance-sheet?as_of=YYYY-MM-DD` (default hari ini) menghitung `assets`, `liabilities`, `equity_minor`, `total_assets_minor`, `total_liabilities_equity_minor`, `balanced`.
 
 ---
 
 ## 3. Endpoint yang dipanggil Keuangan ke mitra
 
-| Mitra | Method | Path | Fungsi |
-|---|---|---|---|
-| HRM | POST | `/api/v1/external/payroll/{batch_code}/payment-callback` | Kirim `PaymentStatus` payroll |
-| CRM | PATCH | `/sales-orders/{id}/status` | Ubah status jadi `COMPLETED` saat invoice lunas |
-| CRM | POST | `/api/v1/external/invoices/{invoice_no}/payment-callback` | Kirim `PaymentStatus` invoice |
-| SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Kirim status pelunasan tagihan |
-| SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Kirim VendorDebitNote hasil komplain kualitas |
+| Mitra | Method | Path | Auth | Fungsi |
+|---|---|---|---|---|
+| HRM | POST | `/api/v1/external/payroll/{batch_code}/payment-callback` | Bearer OAuth client `kel2_keuangan` | Kirim `PaymentStatus` payroll |
+| CRM | PATCH | `/sales-orders/{id}/status` | API key atau Bearer sesuai konfigurasi CRM | Ubah status jadi `COMPLETED` saat invoice lunas |
+| CRM | POST | `/api/v1/external/invoices/{invoice_no}/payment-callback` | API key atau Bearer sesuai konfigurasi CRM | Kirim `PaymentStatus` invoice |
+| SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Bearer/API key sesuai konfigurasi SCM | Kirim status pelunasan tagihan |
+| SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Bearer/API key sesuai konfigurasi SCM | Kirim VendorDebitNote hasil komplain kualitas |
 
-Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{complaint_id}` dengan payload `lot_no`, `supplier_code`, `amount_minor`, `currency`.
+Payload callback yang dibaca mitra:
+
+```json
+{"payment_status":"PAID","finance_ref":"FIN-PAY-2026-11","amount_minor":80218841,"currency":"IDR","note":"Transfer gaji batch November selesai"}
+```
+
+```json
+{"invoice_no":"INV-SO-1001","sales_order_id":"SO-1001","status":"PARTIAL","paid_minor":5000000,"outstanding_minor":6100000,"currency":"IDR"}
+```
+
+```json
+{"bill_no":"INV-SUP-001","status":"UNPAID","payable_minor":11100000,"currency":"IDR"}
+```
+
+Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{complaint_id}` dengan payload `lot_no`, `supplier_code`, `amount_minor`, `currency`. Callback gagal tetap diantrikan dan diulang dengan key asli. Callback tanpa token hanya diizinkan pada demo dengan flag eksplisit di mitra; konfigurasi produksi wajib mengisi token/API key.
 
 ---
 
@@ -76,6 +182,9 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 - **Transport**: REST `/v1`, JSON, `X-Request-ID` diteruskan, waktu ISO-8601 UTC.
 - **Uang**: `amount_minor` integer dan `currency: "IDR"`. PPN 11%, termin default 30 hari.
 - **Idempotensi**: key sama + payload sama → response lama; payload beda → `409`. Callback gagal diulang dengan key asli. Callback vendor debit note memakai key `vendor-debit-note:{complaint_id}`; semua key lain mengikuti kolom Idempotency-Key §2.
+- **Diskon**: `POST /v1/discounts/calculate` adalah kalkulasi murni tanpa penyimpanan dan tanpa `Idempotency-Key`. Tier kuantitas: `>=500` → `10%`, `>=100` → `5%`, selain itu `0%`; persen bulat, tidak bertumpuk. CRM yang menerapkan diskon ke quotation dan mengirim harga bersih pada invoice.
+- **Auth callback**: Keuangan mengirim Bearer/API key sesuai konfigurasi mitra. HRM memakai OAuth client `kel2_keuangan`; CRM dan SCM memakai API key/Bearer yang diisi lewat environment. Credential tidak disimpan di repo. Callback gagal tidak membatalkan transaksi; masuk antrean retry dengan key asli.
+- **Jurnal**: endpoint jurnal bersifat read-only. Jurnal manual tidak ada pada kontrak ini; semua jurnal berasal dari transaksi.
 - **Error**: `{"error": {"code": "...", "message": "...", "request_id": "..."}}`. `400` payload, `401`/`403` auth, `404` tidak ada, `409` konflik, `422` aturan bisnis.
 - **Status boundary**: `PaymentStatus = UNPAID | PARTIAL | PAID | FAILED`; `OrderStatus = DRAFT | CONFIRMED | IN_PRODUCTION | READY_TO_SHIP | SHIPPED | COMPLETED`. Status internal tiap modul tetap dan dipetakan sebagai berikut.
 
@@ -87,7 +196,8 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 
   `PARTIALLY_PAID` adalah status internal, bukan nilai callback; invoice memakai `PARTIAL`. `FAILED` dibaca dari data pembayaran, bukan status entitas. Rincian pemetaan juga ada di `HASIL-DISKUSI-FINAL.md` bagian 4.
 - **Audit**: semua perubahan saldo/status dicatat; token tidak pernah disimpan di log.
-- **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice.
+- **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice; jurnal payroll memakai total net.
+- **Item terbuka**: F3 menyebut `CustomerAdvance` dipotong saat invoice, tetapi implementasi saat ini belum memotong advance dari piutang invoice. Perubahan ini menunggu keputusan terpisah.
 
 ---
 
@@ -102,3 +212,154 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 | F8 | `gambar-2-3-1-pembayaran-payroll` |
 | F10, F11 | `gambar-2-5-1-kredensial-audit-log`, `gambar-2-5-2-audit-log` |
 | Semua alur | `gambar-2-6-1-swimlane-end-to-end`, `gambar-2-6-2-peta-api` |
+
+### 2.11 `POST /v1/budget-reservations` dan `POST /v1/material-budget-reservations`
+
+```json
+{"manpower_request_id":"MR-1","cost_center":"WH-01","period":"2026-11","headcount":10,"estimated_salary_minor":1000000,"currency":"IDR"}
+```
+
+```json
+{"po_code":"PO-1","cost_center":"PRD-01","period":"2026-11","amount_minor":100000000,"currency":"IDR"}
+```
+
+Payload HRM juga boleh memuat `request_code`, `department_code`, `amount_minor`, `requester_system`, `position_title`, dan `reason`. `request_code`, jika ada, harus sama dengan `manpower_request_id`; `amount_minor`, jika ada, harus sama dengan `headcount * estimated_salary_minor`; selain itu `400 PAYLOAD_INVALID`. Nominal yang diposting tetap dihitung Keuangan dari `headcount * estimated_salary_minor`.
+
+Respons `201`: `reservation_id`, `kind`, `status` (`APPROVED`/`PENDING_APPROVAL`), `amount_minor`, `remaining_minor`. Anggaran kurang → `422 BUDGET_INSUFFICIENT` tanpa reservasi. Key `budget-reservation:{manpower_request_id}` dan `material-budget:{po_code}`.
+
+`GET /v1/budgets/{cost_center}/remaining?period=YYYY-MM` menghitung sisa untuk cost center dan periode itu; tanpa `period`, dihitung untuk seluruh periode. Respons memuat `cost_center`, `period` bila dikirim, dan `remaining_minor`. `GET /v1/reports/budget` mengembalikan map `budgets`.
+
+### 2.12 `POST /v1/purchase-orders` dan `POST /v1/goods-receipts`
+
+```json
+{"po_code":"PO-1","supplier_code":"SUP-001","cost_center":"PRD-01","period":"2026-11","items":[{"item_code":"BRG-A","qty":1000,"unit_price_minor":100000}],"currency":"IDR"}
+```
+
+PO membentuk `MaterialBudgetReservation` dengan key `material-budget:{po_code}` dan key endpoint `purchase-order:{po_code}`. GR memakai `gr_code`, `po_code`, `items`, `ownership` (`BUYER`/`SUPPLIER`), key `goods-receipt:{gr_code}`. PO tidak ada → `404 PO_NOT_FOUND`; data tidak cocok → `422 GOODS_RECEIPT_MISMATCH`. Cermin PO/GR disimpan di proses; tidak durabel setelah restart (gelombang 2).
+
+### 2.13 `POST /v1/vendor-bills`
+
+Body: `supplier_invoice_no`, `po_code`, `gr_code`, `bill_date`, `items`, `currency`. *Three-way match* eksak kuantitas dan harga; selisih → `422 THREE_WAY_MATCH_FAILED`; GR konsinyasi → `422 CONSIGNMENT_REQUIRES_CONSUMPTION`; PO/GR tidak ada → `404 PO_OR_GR_NOT_FOUND`. Respons `201`: `bill_no`, `status` `MATCHED`, `subtotal_minor`, `ppn_minor`, `payable_minor`, `journal_entry_id`. Jurnal `Dr Persediaan / Dr PPN Masukan / Cr Utang Usaha`; reservasi bahan dilepas sekali; callback SCM `UNPAID` dengan key `vendor-bill:{supplier_invoice_no}`.
+
+### 2.14 `POST /v1/material-consumptions`
+
+Body: `consumption_id`, `po_code`, `gr_code`, `item_code`, `qty`, `unit_price_minor`, `consumption_date`, `currency`. Hanya GR `ownership=SUPPLIER`, selain itu `422 NOT_CONSIGNMENT`. Respons `201`: `amount_minor`, `ppn_minor`, `payable_minor`, `hpp_minor`, `journal_entry_id`. Jurnal `Dr HPP / Dr PPN Masukan / Cr Utang Usaha`; key `material-consumption:{consumption_id}`.
+
+### 2.15 `POST /v1/production-costs`
+
+Body: `order_code`, `amount_minor`, `recorded_on`, `currency`. Respons `201`: `status` `RECORDED`. Key `production-cost:{order_code}`; duplikat → `409 PRODUCTION_COST_EXISTS`.
+
+### 2.16 `POST /v1/vendor-debit-notes`
+
+Body: `complaint_id`, `supplier_code`, `lot_no`, `issued_on`. Wajib ada CreditNote untuk `complaint_id`, selain itu `422 COMPLAINT_NOT_APPROVED`; nominal diambil dari `total_minor` CreditNote. Respons `201`: `debit_note_no`, `status` `ISSUED`, `amount_minor`. Callback SCM `POST /api/v1/external/vendor-debit-notes/{debit_note_no}` dengan key `vendor-debit-note:{complaint_id}`.
+
+### 2.17 `POST /v1/payroll-accruals` dan `GET /v1/payroll-accruals/{run_id}`
+
+Payload kanonik dari HRM:
+
+```json
+{
+  "payroll_run_id": "PAY-2026-11",
+  "run_id": "PAY-2026-11",
+  "batch_code": "PAY-2026-11",
+  "period": "2026-11",
+  "currency": "IDR",
+  "total_net_minor": 80218841,
+  "total_gross_minor": 85000000,
+  "total_deductions_minor": 4781159,
+  "lines": [
+    {
+      "employee_code": "EMP-001",
+      "cost_center": "WH-01",
+      "net_salary_minor": 80218841,
+      "gross_salary_minor": 85000000,
+      "tax_pph21_minor": 3000000,
+      "bpjs_deduction_minor": 1781159
+    }
+  ]
+}
+```
+
+Keuangan menerima dua bentuk:
+
+- Bentuk lama: `payroll_run_id`, `total_minor`, dan baris `{cost_center, amount_minor}`.
+- Bentuk HRM: `run_id`/`batch_code`/`payroll_run_id`, `total_net_minor`, dan baris karyawan dengan `cost_center` serta `net_salary_minor`.
+
+`run_id`, `payroll_run_id`, dan `batch_code` harus merujuk nilai yang sama bila dikirim bersama. `total_minor` dan `total_net_minor` harus sama bila keduanya dikirim. Baris karyawan diagregasi per `cost_center`; jumlah seluruh baris setelah agregasi harus sama dengan total net, selain itu `422 PAYROLL_TOTAL_MISMATCH` tanpa jurnal. `total_gross_minor`, `total_deductions_minor`, dan komponen potongan diterima sebagai informasi; jurnal demo memakai total net.
+
+Respons `201`: `run_id`, `status` `POSTED`, `period`, `total_minor`, `paid_minor` (`0`), `payment_status` `UNPAID`, `finance_ref` (`FIN-{run_id}`), `journal_entry_id`. Jurnal `Dr Beban Gaji / Cr Utang Gaji` sebesar total net, dengan debit per cost center. `BudgetReservation` gaji untuk cost center+periode dilepas sekali. Key `payroll-accrual:{payroll_run_id}:{period}`.
+
+`GET /v1/payroll-accruals/{run_id}` mengembalikan `run_id`, `status` (`POSTED`/`PAID`), `period`, `total_minor`, `paid_minor`, `payment_status` (`UNPAID`/`PAID`), `finance_ref`, dan `journal_entry_id`; tidak ada → `404 PAYROLL_NOT_FOUND`. `payment_status` bernilai `PAID` hanya jika `paid_minor >= total_minor`, selain itu `UNPAID`. Pembayaran `PAYROLL` lalu approval mengirim callback ke HRM dengan key `payroll-accrual:{run_id}:{period}` dan status boundary `UNPAID`/`PAID`.
+
+### 2.18 `POST /v1/discounts/calculate`
+
+Dipakai CRM saat menyimpan atau mempratinjau quotation. Endpoint ini murni kalkulasi, tidak menyimpan data, dan tidak memerlukan `Idempotency-Key`.
+
+```json
+{
+  "customer_id": "CUST-001",
+  "customer_type": "B2B",
+  "items": [
+    {"product_id": "OIL-001", "quantity": 100, "unit_price_minor": 45000}
+  ]
+}
+```
+
+Respons `200`:
+
+```json
+{
+  "items": [
+    {"product_id": "OIL-001", "discount_percent": 5}
+  ]
+}
+```
+
+Aturan diskon:
+
+- Kuantitas `>= 500` per baris: `10` persen.
+- Kuantitas `>= 100` dan `< 500`: `5` persen.
+- Kuantitas `< 100`: `0` persen.
+- Persen berupa bilangan bulat `0..100`, tidak bertumpuk, dan berlaku untuk semua `customer_type` pada simulasi ini.
+- Keuangan tidak menyimpan quotation, produk, atau hasil diskon. CRM yang menghitung `line_total` dan mengirim harga bersih pada `POST /v1/invoices`.
+- `product_id` duplikat dalam satu request → `400 DUPLICATE_PRODUCT`. Payload tidak valid → `400 PAYLOAD_INVALID`; scope salah → `403`.
+
+### 2.19 `GET /v1/journal-entries` dan `GET /v1/journal-entries/{entry_id}`
+
+Endpoint baca-only untuk jurnal. Tidak ada jurnal manual pada kontrak ini.
+
+`GET /v1/journal-entries` menerima query:
+
+| Query | Wajib | Keterangan |
+|---|---|---|
+| `period` | tidak | Format `YYYY-MM`; tanpa query berarti semua periode |
+| `account` | tidak | Nama akun persis; entri yang memiliki baris akun itu ikut |
+| `limit` | tidak | `1..200`, default `50` |
+| `offset` | tidak | `>= 0`, default `0` |
+
+Respons `200`:
+
+```json
+{
+  "entries": [
+    {
+      "entry_id": 1,
+      "period": "2026-11",
+      "posted_on": "2026-11-15",
+      "memo": "Invoice INV-SO-1001 untuk CUST-01",
+      "lines": [
+        {"account": "Piutang", "debit_minor": 11100000, "credit_minor": 0},
+        {"account": "Pendapatan", "debit_minor": 0, "credit_minor": 10000000},
+        {"account": "PPN Keluar", "debit_minor": 0, "credit_minor": 1100000}
+      ],
+      "debit_minor": 11100000,
+      "credit_minor": 11100000
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+`GET /v1/journal-entries/{entry_id}` mengembalikan satu objek entri yang sama; tidak ada → `404 JOURNAL_ENTRY_NOT_FOUND`. Kedua endpoint memakai scope `internal:write`; periode tidak valid → `400 PERIOD_INVALID`.
