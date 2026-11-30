@@ -1,6 +1,6 @@
 # Matriks Endpoint API — Empat Divisi
 
-PT Panata Jaya Mandiri · Integrasi Aplikasi Korporasi · 2026-11-24
+PT Panata Jaya Mandiri · Integrasi Aplikasi Korporasi · 2026-11-30
 
 Dokumen ini adalah ringkasan turunan dari `HASIL-DISKUSI-FINAL.md`, `API-CONTRACT.md`, `SINKRONISASI-4-DIVISI.md`, dan transkrip `proposal-final/*.md`. Dokumen ini **bukan sumber kebenaran**: untuk kontrak atau keputusan, rujuk ke tiga dokumen kanonik di atas. Semua alur adalah asumsi simulasi praktikum, bukan klaim atas proses aktual dan bukan klaim kesiapan produksi.
 
@@ -13,6 +13,7 @@ Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penand
 | Resource | Final kanonik | CRM | SCM | HRM | Keuangan | Internal/callback | Status |
 |---|---|---|---|---|---|---|---|
 | Credit check | `POST /v1/credit-checks` | `POST /credit-check` (stale) | — | — | `POST /v1/credit-checks` | — | Final |
+| Discount calculation | `POST /v1/discounts/calculate` | `POST /v1/discounts/calculate` | — | — | `POST /v1/discounts/calculate` | — | Final |
 | Customer advance | `POST /v1/customer-advances` | — | — | — | `POST /v1/customer-advances` | — | Final |
 | Invoice | `POST /v1/invoices` | `POST /invoices` (stale) | — | — | `POST /v1/invoices` | `POST /api/v1/external/invoices/{invoice_no}/payment-callback`; `PATCH /sales-orders/{id}/status` | Final |
 | Credit note | `POST /v1/credit-notes` | — | — | — | `POST /v1/credit-notes` | — | Final |
@@ -36,11 +37,14 @@ Transkrip HRM tidak mencantumkan path konkret; rincian nama endpoint dan field m
 
 ---
 
-## Tabel B — Endpoint internal Keuangan dan callback ke mitra
+## Tabel B — Endpoint Keuangan dan callback ke mitra
 
 | Endpoint | Method | Pemanggil | Penerima | Key | Fungsi |
 |---|---|---|---|---|---|
 | `/oauth/token` | POST | semua mitra | Keuangan | — | Tukar kredensial demo menjadi token |
+| `/v1/discounts/calculate` | POST | CRM | Keuangan | — | Hitung diskon quotation per item |
+| `/v1/journal-entries` | GET | internal | Keuangan | — | Daftar jurnal dengan filter periode/akun |
+| `/v1/journal-entries/{entry_id}` | GET | internal | Keuangan | — | Detail satu jurnal |
 | `/v1/payments` | POST | internal (maker) | Keuangan | `payment:{reference_type}:{reference_id}` | Buat pembayaran |
 | `/v1/payments/{id}/approve` | POST | internal (checker) | Keuangan | `payment-approve:{payment_id}` | Setujui pembayaran |
 | `/v1/periods/{period}/close` | POST | internal | Keuangan | `period-close:{period}` | Tutup buku periode |
