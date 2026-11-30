@@ -12,7 +12,7 @@ Dokumen ini merangkum **apa yang bisa dilakukan modul Keuangan** dan **endpoint 
 |---|---|---|---|
 | F1 | Menilai anggaran rekrutmen dan bahan baku | HRM, SCM | Keputusan disetujui/ditolak, nomor referensi, sisa anggaran |
 | F2 | Mengecek limit kredit | CRM | `APPROVED`/`REJECTED`, sisa limit; dicek ulang saat invoice |
-| F3 | Menerima uang muka customer | CRM | `CustomerAdvance` sebagai liabilitas, dipotong saat invoice |
+| F3 | Menerima uang muka customer | CRM | `CustomerAdvance` sebagai liabilitas; dipotong otomatis saat invoice atau saat DP datang setelah invoice |
 | F4 | Menerbitkan invoice penjualan | CRM saat SO `SHIPPED` | Invoice + PPN 11%, jatuh tempo, piutang, HPP |
 | F5 | Menerima pembayaran customer | Staf Keuangan | Alokasi jatuh tempo terdekat; status internal `PARTIALLY_PAID`/`PAID` (boundary `PARTIAL`/`PAID`) |
 | F6 | Menerbitkan credit note dan vendor debit note | CRM lewat tiket komplain | Piutang berkurang, klaim balik ke supplier |
@@ -73,7 +73,7 @@ Catatan: `run_id`, `payroll_run_id`, dan `batch_code` adalah nilai bisnis yang s
 }
 ```
 
-Respons `201`: `invoice_id`, `invoice_no` (`INV-{sales_order_id}`), `status` `ISSUED`, `due_date`, `currency` `IDR`, `subtotal_minor`, `tax_minor` (11% bulat ke bawah), `total_minor`, `journal_entry_id`, `items`. Jurnal `Dr Piutang / Cr Pendapatan / Cr PPN Keluar`. Key `invoice:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah berinvoice → `409 INVOICE_EXISTS`; header hilang → `400 IDEMPOTENCY_KEY_REQUIRED`.
+Respons `201`: `invoice_id`, `invoice_no` (`INV-{sales_order_id}`), `status` (`ISSUED`/`PARTIALLY_PAID`/`PAID`), `due_date`, `currency` `IDR`, `subtotal_minor`, `tax_minor` (11% bulat ke bawah), `total_minor`, `advance_applied_minor`, `receivable_minor`, `journal_entry_id`, `items`. Jurnal `Dr Piutang (receivable) / Dr CustomerAdvance (jika ada) / Cr Pendapatan / Cr PPN Keluar`. `advance_applied_minor = min(sisa DP, total_minor)`; DP dipotong dari total bruto, bukan dari dasar PPN. Callback CRM `PARTIAL`/`PAID` dikirim saat invoice dibuat bila DP dipakai. Key `invoice:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah berinvoice → `409 INVOICE_EXISTS`; header hilang → `400 IDEMPOTENCY_KEY_REQUIRED`; DP milik customer lain → `422 ADVANCE_CUSTOMER_MISMATCH`.
 
 ### 2.2 Payload `POST /v1/credit-checks`
 
@@ -86,7 +86,7 @@ Respons `201`: `invoice_id`, `invoice_no` (`INV-{sales_order_id}`), `status` `IS
 }
 ```
 
-Respons `200`: `decision` `APPROVED`/`REJECTED`, `reason`, `exposure_minor`, `remaining_limit_minor`, `unpaid_invoices_minor`, `advance_available_minor`. `exposure = max(0, piutang belum lunas + order_amount - advance tersedia)`; keputusan `REJECTED` bila `remaining_limit_minor < 0`.
+Respons `200`: `decision` `APPROVED`/`REJECTED`, `reason`, `exposure_minor`, `remaining_limit_minor`, `unpaid_invoices_minor`, `advance_available_minor`. `unpaid_invoices_minor` adalah sisa piutang setelah DP terpakai; `exposure = max(0, piutang belum lunas + order_amount - advance tersedia)`; keputusan `REJECTED` bila `remaining_limit_minor < 0`.
 
 ### 2.3 Payload `POST /v1/customer-advances`
 
@@ -99,7 +99,7 @@ Respons `200`: `decision` `APPROVED`/`REJECTED`, `reason`, `exposure_minor`, `re
 }
 ```
 
-Respons `201`: `advance_id`, `status` `OPEN`, `currency` `IDR`, `amount_minor`, `remaining_minor`, `journal_entry_id`. Jurnal `Dr Kas / Cr CustomerAdvance`. Key `customer-advance:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah punya advance → `409 ADVANCE_EXISTS`.
+Respons `201`: `advance_id`, `status` (`OPEN`/`APPLIED`), `currency` `IDR`, `amount_minor`, `remaining_minor`, `journal_entry_id`; bila DP langsung dipakai ke invoice yang sudah ada, respons juga memuat `advance_applied_minor`, `applied_invoice_no`, dan `application_journal_entry_id`. Jurnal penerimaan `Dr Kas / Cr CustomerAdvance`; jurnal pemakaian `Dr CustomerAdvance / Cr Piutang`. Jika invoice untuk `sales_order_id` sudah ada dan belum `PAID`, DP langsung diterapkan; invoice menjadi `PARTIALLY_PAID` atau `PAID`. Key `customer-advance:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah punya advance → `409 ADVANCE_EXISTS`.
 
 ### 2.4 Payload `POST /v1/credit-notes`
 
@@ -183,7 +183,7 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 - **Uang**: `amount_minor` integer dan `currency: "IDR"`. PPN 11%, termin default 30 hari.
 - **Idempotensi**: key sama + payload sama → response lama; payload beda → `409`. Callback gagal diulang dengan key asli. Callback vendor debit note memakai key `vendor-debit-note:{complaint_id}`; semua key lain mengikuti kolom Idempotency-Key §2.
 - **Diskon**: `POST /v1/discounts/calculate` adalah kalkulasi murni tanpa penyimpanan dan tanpa `Idempotency-Key`. Tier kuantitas: `>=500` → `10%`, `>=100` → `5%`, selain itu `0%`; persen bulat, tidak bertumpuk. CRM yang menerapkan diskon ke quotation dan mengirim harga bersih pada invoice.
-- **Auth callback**: Keuangan mengirim Bearer/API key sesuai konfigurasi mitra. HRM memakai OAuth client `kel2_keuangan`; CRM dan SCM memakai API key/Bearer yang diisi lewat environment. Credential tidak disimpan di repo. Callback gagal tidak membatalkan transaksi; masuk antrean retry dengan key asli.
+- **Auth callback**: Keuangan mengirim Bearer/API key sesuai konfigurasi mitra. HRM memakai OAuth client `kel2_keuangan`; CRM memakai `X-API-Key`; SCM memakai Bearer. Credential diisi lewat environment dan tidak disimpan di repo. `CALLBACK_ALLOW_UNAUTHENTICATED=1` hanya untuk demo; bila `0` dan key kosong, callback tetap diantrekan tetapi gagal dengan `last_error` dan masuk retry, bukan dikirim tanpa auth. Callback gagal tidak membatalkan transaksi; masuk antrean retry dengan key asli.
 - **Jurnal**: endpoint jurnal bersifat read-only. Jurnal manual tidak ada pada kontrak ini; semua jurnal berasal dari transaksi.
 - **Error**: `{"error": {"code": "...", "message": "...", "request_id": "..."}}`. `400` payload, `401`/`403` auth, `404` tidak ada, `409` konflik, `422` aturan bisnis.
 - **Status boundary**: `PaymentStatus = UNPAID | PARTIAL | PAID | FAILED`; `OrderStatus = DRAFT | CONFIRMED | IN_PRODUCTION | READY_TO_SHIP | SHIPPED | COMPLETED`. Status internal tiap modul tetap dan dipetakan sebagai berikut.
@@ -197,7 +197,7 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
   `PARTIALLY_PAID` adalah status internal, bukan nilai callback; invoice memakai `PARTIAL`. `FAILED` dibaca dari data pembayaran, bukan status entitas. Rincian pemetaan juga ada di `HASIL-DISKUSI-FINAL.md` bagian 4.
 - **Audit**: semua perubahan saldo/status dicatat; token tidak pernah disimpan di log.
 - **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice; jurnal payroll memakai total net.
-- **Item terbuka**: F3 menyebut `CustomerAdvance` dipotong saat invoice, tetapi implementasi saat ini belum memotong advance dari piutang invoice. Perubahan ini menunggu keputusan terpisah.
+- **Item terbuka**: PPh 21 dan BPJS masih memakai total net payroll; pemisahan akun utang PPh/BPJS dan alur remitansi belum masuk kontrak ini. DP 30% sebelum PPN tetap dihitung CRM; Keuangan memotong nominal DP apa adanya dari total invoice bruto.
 
 ---
 
@@ -227,7 +227,7 @@ Payload HRM juga boleh memuat `request_code`, `department_code`, `amount_minor`,
 
 Respons `201`: `reservation_id`, `kind`, `status` (`APPROVED`/`PENDING_APPROVAL`), `amount_minor`, `remaining_minor`. Anggaran kurang → `422 BUDGET_INSUFFICIENT` tanpa reservasi. Key `budget-reservation:{manpower_request_id}` dan `material-budget:{po_code}`.
 
-`GET /v1/budgets/{cost_center}/remaining?period=YYYY-MM` menghitung sisa untuk cost center dan periode itu; tanpa `period`, dihitung untuk seluruh periode. Respons memuat `cost_center`, `period` bila dikirim, dan `remaining_minor`. `GET /v1/reports/budget` mengembalikan map `budgets`.
+Anggaran disimpan per `(cost_center, period)`. `GET /v1/budgets/{cost_center}/remaining?period=YYYY-MM` menghitung sisa untuk cost center dan periode itu; tanpa `period`, dijumlahkan seluruh periode. Periode tanpa baris anggaran → `404 BUDGET_NOT_FOUND`; cost center tidak ada → `404 COST_CENTER_NOT_FOUND`. Respons memuat `cost_center`, `period` bila dikirim, dan `remaining_minor`. `GET /v1/reports/budget` menerima `?period=YYYY-MM` dan mengembalikan map `budgets`; tanpa `period`, laporan mengagregasi seluruh periode.
 
 ### 2.12 `POST /v1/purchase-orders` dan `POST /v1/goods-receipts`
 
