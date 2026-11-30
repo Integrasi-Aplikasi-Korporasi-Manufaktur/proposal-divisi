@@ -17,7 +17,7 @@ Dokumen ini merangkum **apa yang bisa dilakukan modul Keuangan** dan **endpoint 
 | F5 | Menerima pembayaran customer | Staf Keuangan | Alokasi jatuh tempo terdekat; status internal `PARTIALLY_PAID`/`PAID` (boundary `PARTIAL`/`PAID`) |
 | F6 | Menerbitkan credit note dan vendor debit note | CRM lewat tiket komplain | Piutang berkurang, klaim balik ke supplier |
 | F7 | Mencatat utang vendor dan HPP | SCM lewat PO, GR, konsumsi | Three-way match, utang, HPP, status pembayaran |
-| F8 | Memproses payroll | HRM lewat `PayrollAccrual` | Jurnal beban dan utang gaji, pembayaran, `PaymentStatus` |
+| F8 | Memproses payroll | HRM lewat `PayrollAccrual` | Jurnal beban gaji bruto, utang gaji/PPh 21/BPJS, pembayaran net, remitansi, `PaymentStatus` |
 | F9 | Mengunci periode dan menyetujui pembayaran | Staf dan manager Keuangan | `PERIOD_CLOSED`, maker–checker, approval bertingkat |
 | F10 | Menyediakan laporan dan ringkasan | Staf, CRM, SCM | Laba rugi, neraca, `aging`, sisa anggaran |
 | F11 | Mengamankan dan mencatat integrasi | Semua mitra | Token demo, `X-Request-ID`, *audit log* append-only tanpa token |
@@ -27,7 +27,7 @@ Dokumen ini merangkum **apa yang bisa dilakukan modul Keuangan** dan **endpoint 
 
 ## 2. Endpoint yang di-serve Keuangan
 
-Semua path di bawah berada di belakang `Authorization: Bearer <token>` kecuali `/oauth/token`.
+Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-API-Key` kecuali `/oauth/token`.
 
 | Method | Path | Pemanggil | Fungsi | Idempotency-Key |
 |---|---|---|---|---|
@@ -129,11 +129,11 @@ Query `as_of` (ISO date, default hari ini). Respons: `buckets_minor` dan `custom
 }
 ```
 
-Respons `201`: `payment_id`, `status` `PENDING`, `maker`, `amount_minor`, `currency`. Key `payment:{reference_type}:{reference_id}`. `reference_type` yang didukung: `INVOICE`, `VENDOR_BILL`, `PAYROLL`; tipe lain → `422 REFERENCE_TYPE_UNSUPPORTED`. Melebihi sisa kewajiban → `422 PAYMENT_EXCEEDS_RECEIVABLE`.
+Respons `201`: `payment_id`, `status` `PENDING`, `maker`, `amount_minor`, `currency`. Key `payment:{reference_type}:{reference_id}`. `reference_type` yang didukung: `INVOICE`, `VENDOR_BILL`, `PAYROLL`, `PAYROLL_PPH21`, `PAYROLL_BPJS`; tipe lain → `422 REFERENCE_TYPE_UNSUPPORTED`. Untuk `PAYROLL_PPH21`/`PAYROLL_BPJS`, `reference_id` adalah `run_id` payroll. Melebihi sisa kewajiban → `422 PAYMENT_EXCEEDS_RECEIVABLE`.
 
 ### 2.7 `POST /v1/payments/{id}/approve`
 
-Tanpa body. Checker diambil dari token; `maker == checker` → `422 SELF_APPROVAL`; status bukan `PENDING` → `409 PAYMENT_NOT_PENDING`. Respons `200`: `status` `PAID`, `checker`, `invoice_status`, `journal_entry_id`. Jurnal `Dr Kas / Cr Piutang`. Key `payment-approve:{payment_id}`. Callback CRM memakai key asli `invoice:{sales_order_id}`; status boundary `UNPAID`/`PARTIAL`/`PAID`.
+Tanpa body. Checker diambil dari token; `maker == checker` → `422 SELF_APPROVAL`; status bukan `PENDING` → `409 PAYMENT_NOT_PENDING`. Respons `200`: `status` `PAID`, `checker`, `reference_status`, `journal_entry_id`. Jurnal menyesuaikan tipe: invoice `Dr Kas / Cr Piutang`; vendor bill `Dr Utang Usaha / Cr Kas`; payroll net `Dr Utang Gaji / Cr Kas`; remitansi `Dr Utang PPh 21` atau `Dr Utang BPJS / Cr Kas`. Key `payment-approve:{payment_id}`. Callback CRM/HRM memakai key asli peristiwa; status boundary `UNPAID`/`PARTIAL`/`PAID`.
 
 ### 2.8 `POST /v1/periods/{period}/close`
 
@@ -184,6 +184,7 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 - **Idempotensi**: key sama + payload sama → response lama; payload beda → `409`. Callback gagal diulang dengan key asli. Callback vendor debit note memakai key `vendor-debit-note:{complaint_id}`; semua key lain mengikuti kolom Idempotency-Key §2.
 - **Diskon**: `POST /v1/discounts/calculate` adalah kalkulasi murni tanpa penyimpanan dan tanpa `Idempotency-Key`. Tier kuantitas: `>=500` → `10%`, `>=100` → `5%`, selain itu `0%`; persen bulat, tidak bertumpuk. CRM yang menerapkan diskon ke quotation dan mengirim harga bersih pada invoice.
 - **Auth callback**: Keuangan mengirim Bearer/API key sesuai konfigurasi mitra. HRM memakai OAuth client `kel2_keuangan`; CRM memakai `X-API-Key`; SCM memakai Bearer. Credential diisi lewat environment dan tidak disimpan di repo. `CALLBACK_ALLOW_UNAUTHENTICATED=1` hanya untuk demo; bila `0` dan key kosong, callback tetap diantrekan tetapi gagal dengan `last_error` dan masuk retry, bukan dikirim tanpa auth. Callback gagal tidak membatalkan transaksi; masuk antrean retry dengan key asli.
+- **API key masuk**: mitra dapat memakai `X-API-Key` selain Bearer. Key disimpan sebagai hash SHA-256 di tabel `api_keys` dengan scope; plaintext hanya ditampilkan sekali saat dibuat lewat `scripts/manage_api_key.py`. Key nonaktif → `401`; scope kurang → `403`.
 - **Jurnal**: endpoint jurnal bersifat read-only. Jurnal manual tidak ada pada kontrak ini; semua jurnal berasal dari transaksi.
 - **Error**: `{"error": {"code": "...", "message": "...", "request_id": "..."}}`. `400` payload, `401`/`403` auth, `404` tidak ada, `409` konflik, `422` aturan bisnis.
 - **Status boundary**: `PaymentStatus = UNPAID | PARTIAL | PAID | FAILED`; `OrderStatus = DRAFT | CONFIRMED | IN_PRODUCTION | READY_TO_SHIP | SHIPPED | COMPLETED`. Status internal tiap modul tetap dan dipetakan sebagai berikut.
@@ -196,8 +197,8 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 
   `PARTIALLY_PAID` adalah status internal, bukan nilai callback; invoice memakai `PARTIAL`. `FAILED` dibaca dari data pembayaran, bukan status entitas. Rincian pemetaan juga ada di `HASIL-DISKUSI-FINAL.md` bagian 4.
 - **Audit**: semua perubahan saldo/status dicatat; token tidak pernah disimpan di log.
-- **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice; jurnal payroll memakai total net.
-- **Item terbuka**: PPh 21 dan BPJS masih memakai total net payroll; pemisahan akun utang PPh/BPJS dan alur remitansi belum masuk kontrak ini. DP 30% sebelum PPN tetap dihitung CRM; Keuangan memotong nominal DP apa adanya dari total invoice bruto.
+- **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice; jurnal payroll memakai gross dengan utang PPh 21/BPJS, sedangkan pembayaran net dan remitansi dipisah.
+- **Item terbuka**: `absent_deduction_minor` belum punya akun jurnal; potongan absen masih ditolak. DP 30% sebelum PPN tetap dihitung CRM; Keuangan memotong nominal DP apa adanya dari total invoice bruto.
 
 ---
 
@@ -285,11 +286,13 @@ Keuangan menerima dua bentuk:
 - Bentuk lama: `payroll_run_id`, `total_minor`, dan baris `{cost_center, amount_minor}`.
 - Bentuk HRM: `run_id`/`batch_code`/`payroll_run_id`, `total_net_minor`, dan baris karyawan dengan `cost_center` serta `net_salary_minor`.
 
-`run_id`, `payroll_run_id`, dan `batch_code` harus merujuk nilai yang sama bila dikirim bersama. `total_minor` dan `total_net_minor` harus sama bila keduanya dikirim. Baris karyawan diagregasi per `cost_center`; jumlah seluruh baris setelah agregasi harus sama dengan total net, selain itu `422 PAYROLL_TOTAL_MISMATCH` tanpa jurnal. `total_gross_minor`, `total_deductions_minor`, dan komponen potongan diterima sebagai informasi; jurnal demo memakai total net.
+`run_id`, `payroll_run_id`, dan `batch_code` harus merujuk nilai yang sama bila dikirim bersama. `total_minor` dan `total_net_minor` harus sama bila keduanya dikirim. Baris karyawan diagregasi per `cost_center`; jumlah seluruh baris setelah agregasi harus sama dengan total net, selain itu `422 PAYROLL_TOTAL_MISMATCH` tanpa jurnal.
 
-Respons `201`: `run_id`, `status` `POSTED`, `period`, `total_minor`, `paid_minor` (`0`), `payment_status` `UNPAID`, `finance_ref` (`FIN-{run_id}`), `journal_entry_id`. Jurnal `Dr Beban Gaji / Cr Utang Gaji` sebesar total net, dengan debit per cost center. `BudgetReservation` gaji untuk cost center+periode dilepas sekali. Key `payroll-accrual:{payroll_run_id}:{period}`.
+Per baris, `net_salary_minor` atau `amount_minor` wajib. `tax_pph21_minor` dan `bpjs_deduction_minor` opsional dan default `0`. `gross_salary_minor` opsional; bila kosong dihitung `net + PPh 21 + BPJS`. Bila gross tidak sama dengan jumlah itu → `400 PAYROLL_COMPONENT_MISMATCH`; `absent_deduction_minor` belum punya akun jurnal → `400 PAYROLL_DEDUCTION_UNSUPPORTED`. `total_gross_minor` dan `total_deductions_minor`, bila dikirim, harus sama dengan agregat baris; selisih → `400 PAYROLL_GROSS_MISMATCH` atau `400 PAYROLL_DEDUCTION_MISMATCH`.
 
-`GET /v1/payroll-accruals/{run_id}` mengembalikan `run_id`, `status` (`POSTED`/`PAID`), `period`, `total_minor`, `paid_minor`, `payment_status` (`UNPAID`/`PAID`), `finance_ref`, dan `journal_entry_id`; tidak ada → `404 PAYROLL_NOT_FOUND`. `payment_status` bernilai `PAID` hanya jika `paid_minor >= total_minor`, selain itu `UNPAID`. Pembayaran `PAYROLL` lalu approval mengirim callback ke HRM dengan key `payroll-accrual:{run_id}:{period}` dan status boundary `UNPAID`/`PAID`.
+Respons `201`: `run_id`, `status` `POSTED`, `period`, `total_minor` (net), `gross_minor`, `pph21_minor`, `bpjs_minor`, `paid_minor` (`0`), `payment_status` `UNPAID`, `finance_ref` (`FIN-{run_id}`), `journal_entry_id`. Jurnal `Dr Beban Gaji` sebesar gross per cost center, `Cr Utang Gaji` sebesar net, `Cr Utang PPh 21`, dan `Cr Utang BPJS`. `BudgetReservation` gaji untuk cost center+periode dilepas sekali. Key `payroll-accrual:{payroll_run_id}:{period}`.
+
+`GET /v1/payroll-accruals/{run_id}` mengembalikan `run_id`, `status` (`POSTED`/`PAID`), `period`, `total_minor`, `gross_minor`, `pph21_minor`, `bpjs_minor`, `paid_minor`, `paid_pph21_minor`, `paid_bpjs_minor`, `pph21_remaining_minor`, `bpjs_remaining_minor`, `payment_status` (`UNPAID`/`PAID`), `finance_ref`, dan `journal_entry_id`; tidak ada → `404 PAYROLL_NOT_FOUND`. `payment_status` hanya untuk net dan bernilai `PAID` bila `paid_minor >= total_minor`. Pembayaran `PAYROLL` lalu approval mengirim callback ke HRM; remitansi PPh 21/BPJS memakai `POST /v1/payments` dengan `reference_type` `PAYROLL_PPH21`/`PAYROLL_BPJS`, `reference_id` `run_id`, lalu approval memposting `Dr Utang PPh 21`/`Dr Utang BPJS / Cr Kas`.
 
 ### 2.18 `POST /v1/discounts/calculate`
 
