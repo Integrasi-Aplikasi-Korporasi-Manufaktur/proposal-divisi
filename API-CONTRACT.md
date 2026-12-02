@@ -193,7 +193,7 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 - **API key masuk**: mitra dapat memakai `X-API-Key` selain Bearer. Key disimpan sebagai hash SHA-256 di tabel `api_keys` dengan scope; plaintext hanya ditampilkan sekali saat dibuat lewat `scripts/manage_api_key.py`. Key nonaktif → `401`; scope kurang → `403`.
 - **Jurnal**: endpoint jurnal bersifat read-only. Jurnal manual tidak ada pada kontrak ini; semua jurnal berasal dari transaksi.
 - **Error**: `{"error": {"code": "...", "message": "...", "request_id": "..."}}`. `400` payload, `401`/`403` auth, `404` tidak ada, `409` konflik, `422` aturan bisnis.
-- **Deklarasi OpenAPI**: FastAPI mendeklarasikan `422 HTTPValidationError` untuk payload tidak valid dan header `Idempotency-Key` sebagai opsional; perilaku runtime tetap `400 PAYLOAD_INVALID` dan key wajib. Kontrak ini yang mengikat, deklarasi skema bukan perilaku.
+- **Deklarasi OpenAPI**: operasi mutasi menandai header `Idempotency-Key` sebagai wajib dan payload tidak valid dideklarasikan `400 PAYLOAD_INVALID`; `422` hanya muncul pada operasi yang memang punya kode aturan bisnis `422`. Endpoint stateless `credit-checks` dan `discounts/calculate` tidak mendeklarasikan header tersebut.
 - **Status boundary**: `PaymentStatus = UNPAID | PARTIAL | PAID | FAILED`; `OrderStatus = DRAFT | CONFIRMED | IN_PRODUCTION | READY_TO_SHIP | SHIPPED | COMPLETED`. Status internal tiap modul tetap dan dipetakan sebagai berikut.
 
   | Objek | Status internal | Status boundary |
