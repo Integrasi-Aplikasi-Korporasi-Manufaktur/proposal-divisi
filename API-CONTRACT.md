@@ -41,6 +41,7 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | POST | `/v1/purchase-orders` | SCM | Kirim PO sebagai dasar three-way match | `purchase-order:{po_code}` |
 | POST | `/v1/goods-receipts` | SCM | Kirim GR, harga, lot, dan kepemilikan stok | `goods-receipt:{gr_code}` |
 | POST | `/v1/vendor-bills` | SCM | Ajukan tagihan supplier | `vendor-bill:{supplier_invoice_no}` |
+| POST | `/v1/vendor-debit-notes` | SCM | Klaim balik ke supplier dari komplain kualitas | `vendor-debit-note:{complaint_id}` |
 | POST | `/v1/material-consumptions` | SCM | Titik utang dan HPP untuk konsinyasi | `material-consumption:{consumption_id}` |
 | POST | `/v1/production-costs` | SCM | Biaya produksi per order | `production-cost:{order_code}` |
 | POST | `/v1/payroll-accruals` | HRM | Posting beban gaji per cost center | `payroll-accrual:{payroll_run_id}:{period}` |
@@ -53,7 +54,7 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | GET | `/v1/reports/profit-loss` | internal | Laba rugi dari jurnal | — |
 | GET | `/v1/reports/balance-sheet` | internal | Neraca dari jurnal | — |
 | GET | `/v1/reports/aging` | CRM | Ringkasan per customer per bucket | — |
-| GET | `/v1/reports/budget` | HRM, SCM | Sisa anggaran per cost center | — |
+| GET | `/v1/reports/budget` | SCM | Sisa anggaran per cost center | — |
 | POST | `/v1/discounts/calculate` | CRM | Hitung persen diskon quotation per item | — |
 | GET | `/v1/journal-entries` | internal | Daftar jurnal dengan filter periode/akun | — |
 | GET | `/v1/journal-entries/{entry_id}` | internal | Detail satu jurnal | — |
@@ -138,7 +139,7 @@ Tanpa body. Checker diambil dari token; `maker == checker` → `422 SELF_APPROVA
 
 ### 2.8 `POST /v1/periods/{period}/close`
 
-Periode format `YYYY-MM`; baru boleh ditutup setelah tanggal 5 bulan berikutnya, selain itu `422 PERIOD_CLOSE_TOO_EARLY`. Idempoten: periode yang sudah `CLOSED` mengembalikan response tersimpan tanpa audit baru. Respons `200`: `period`, `status` `CLOSED`, `closed_at`, `closed_by`. Audit `period.close`. Mutasi uang pada periode `CLOSED` → `422 PERIOD_CLOSED`.
+Periode format `YYYY-MM`; baru boleh ditutup mulai tanggal 6 bulan berikutnya (tanggal 5 masih ditolak), selain itu `422 PERIOD_CLOSE_TOO_EARLY`. Idempoten: periode yang sudah `CLOSED` mengembalikan response tersimpan tanpa audit baru. Respons `200`: `period`, `status` `CLOSED`, `closed_at`, `closed_by`. Audit `period.close`. Mutasi uang pada periode `CLOSED` → `422 PERIOD_CLOSED`.
 
 ### 2.9 `POST /v1/periods/{period}/reopen`
 
@@ -159,6 +160,8 @@ Body `{"approval_ref": "..."}`. Periode harus `CLOSED`, selain itu `409 PERIOD_N
 | CRM | POST | `/api/v1/external/invoices/{invoice_no}/payment-callback` | API key atau Bearer sesuai konfigurasi CRM | Kirim `PaymentStatus` invoice |
 | SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Bearer/API key sesuai konfigurasi SCM | Kirim status pelunasan tagihan |
 | SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Bearer/API key sesuai konfigurasi SCM | Kirim VendorDebitNote hasil komplain kualitas |
+
+Key callback per peristiwa: `invoice:{sales_order_id}:created` saat invoice diterbitkan (termasuk saat DP langsung dipakai) atau `invoice:{sales_order_id}:payment:{payment_id}` saat approval pembayaran; `payroll-payment:{payment_id}`; `vendor-bill:{bill_no}:created` saat bill dibuat atau `vendor-bill:{bill_no}:payment:{payment_id}` saat pelunasan. Key yang sama dipakai ulang hanya untuk retry payload yang sama.
 
 Catatan implementasi: `PATCH /sales-orders/{id}/status` dipanggil setiap invoice mencapai `PAID` (approval pembayaran atau DP yang menutup seluruh tagihan), setelah payment-callback, dengan body `{"status":"COMPLETED"}` dan key antrean `sales-order-status:{sales_order_id}`. CRM hanya menerima transisi `SHIPPED → COMPLETED` dan menolak `409` bila `invoice_id` belum tercatat; antrean me-retry semua respons non-2xx, termasuk `401`/`403`. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` milik CRM supaya key dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada path HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
 
@@ -190,6 +193,7 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 - **API key masuk**: mitra dapat memakai `X-API-Key` selain Bearer. Key disimpan sebagai hash SHA-256 di tabel `api_keys` dengan scope; plaintext hanya ditampilkan sekali saat dibuat lewat `scripts/manage_api_key.py`. Key nonaktif → `401`; scope kurang → `403`.
 - **Jurnal**: endpoint jurnal bersifat read-only. Jurnal manual tidak ada pada kontrak ini; semua jurnal berasal dari transaksi.
 - **Error**: `{"error": {"code": "...", "message": "...", "request_id": "..."}}`. `400` payload, `401`/`403` auth, `404` tidak ada, `409` konflik, `422` aturan bisnis.
+- **Deklarasi OpenAPI**: FastAPI mendeklarasikan `422 HTTPValidationError` untuk payload tidak valid dan header `Idempotency-Key` sebagai opsional; perilaku runtime tetap `400 PAYLOAD_INVALID` dan key wajib. Kontrak ini yang mengikat, deklarasi skema bukan perilaku.
 - **Status boundary**: `PaymentStatus = UNPAID | PARTIAL | PAID | FAILED`; `OrderStatus = DRAFT | CONFIRMED | IN_PRODUCTION | READY_TO_SHIP | SHIPPED | COMPLETED`. Status internal tiap modul tetap dan dipetakan sebagai berikut.
 
   | Objek | Status internal | Status boundary |
@@ -243,7 +247,7 @@ PO membentuk `MaterialBudgetReservation` dengan key `material-budget:{po_code}` 
 
 ### 2.13 `POST /v1/vendor-bills`
 
-Body: `supplier_invoice_no`, `po_code`, `gr_code`, `bill_date`, `items`, `currency`. *Three-way match* eksak kuantitas dan harga; selisih → `422 THREE_WAY_MATCH_FAILED`; GR konsinyasi → `422 CONSIGNMENT_REQUIRES_CONSUMPTION`; PO/GR tidak ada → `404 PO_OR_GR_NOT_FOUND`. Respons `201`: `bill_no`, `status` `MATCHED`, `subtotal_minor`, `ppn_minor`, `payable_minor`, `journal_entry_id`. Jurnal `Dr Persediaan / Dr PPN Masukan / Cr Utang Usaha`; reservasi bahan dilepas sekali; callback SCM `UNPAID` dengan key `vendor-bill:{supplier_invoice_no}`.
+Body: `supplier_invoice_no`, `po_code`, `gr_code`, `bill_date`, `items`, `currency`. *Three-way match* eksak kuantitas dan harga; selisih → `422 THREE_WAY_MATCH_FAILED`; GR konsinyasi → `422 CONSIGNMENT_REQUIRES_CONSUMPTION`; PO/GR tidak ada → `404 PO_OR_GR_NOT_FOUND`. Respons `201`: `bill_no`, `status` `MATCHED`, `subtotal_minor`, `ppn_minor`, `payable_minor`, `journal_entry_id`. Jurnal `Dr Persediaan / Dr PPN Masukan / Cr Utang Usaha`; reservasi bahan dilepas sekali; callback SCM `UNPAID` dengan key `vendor-bill:{bill_no}:created`.
 
 ### 2.14 `POST /v1/material-consumptions`
 
@@ -291,7 +295,7 @@ Keuangan menerima dua bentuk:
 
 `run_id`, `payroll_run_id`, dan `batch_code` harus merujuk nilai yang sama bila dikirim bersama. `total_minor` dan `total_net_minor` harus sama bila keduanya dikirim. Baris karyawan diagregasi per `cost_center`; jumlah seluruh baris setelah agregasi harus sama dengan total net, selain itu `422 PAYROLL_TOTAL_MISMATCH` tanpa jurnal.
 
-Per baris, `net_salary_minor` atau `amount_minor` wajib. `tax_pph21_minor` dan `bpjs_deduction_minor` opsional dan default `0`. `gross_salary_minor` opsional; bila kosong dihitung `net + PPh 21 + BPJS`. Bila gross tidak sama dengan jumlah itu → `400 PAYROLL_COMPONENT_MISMATCH`; `absent_deduction_minor` belum punya akun jurnal → `400 PAYROLL_DEDUCTION_UNSUPPORTED`. `total_gross_minor` dan `total_deductions_minor`, bila dikirim, harus sama dengan agregat baris; selisih → `400 PAYROLL_GROSS_MISMATCH` atau `400 PAYROLL_DEDUCTION_MISMATCH`.
+Per baris, `net_salary_minor` atau `amount_minor` wajib (minimal satu; bila keduanya dikirim nilainya harus sama) dan nilainya harus lebih besar dari `0`. `tax_pph21_minor` dan `bpjs_deduction_minor` opsional dan default `0`. `gross_salary_minor` opsional; bila kosong dihitung `net + PPh 21 + BPJS`. Bila gross tidak sama dengan jumlah itu → `400 PAYROLL_COMPONENT_MISMATCH`; `absent_deduction_minor` belum punya akun jurnal → `400 PAYROLL_DEDUCTION_UNSUPPORTED`. `total_gross_minor` dan `total_deductions_minor`, bila dikirim, harus sama dengan agregat baris; selisih → `400 PAYROLL_GROSS_MISMATCH` atau `400 PAYROLL_DEDUCTION_MISMATCH`.
 
 Respons `201`: `run_id`, `status` `POSTED`, `period`, `total_minor` (net), `gross_minor`, `pph21_minor`, `bpjs_minor`, `paid_minor` (`0`), `payment_status` `UNPAID`, `finance_ref` (`FIN-{run_id}`), `journal_entry_id`. Jurnal `Dr Beban Gaji` sebesar gross per cost center, `Cr Utang Gaji` sebesar net, `Cr Utang PPh 21`, dan `Cr Utang BPJS`. `BudgetReservation` gaji untuk cost center+periode dilepas sekali. Key `payroll-accrual:{payroll_run_id}:{period}`.
 

@@ -52,16 +52,16 @@ Transkrip HRM tidak mencantumkan path konkret; rincian nama endpoint dan field m
 | `/v1/reports/profit-loss` | GET | internal | Keuangan | — | Laba rugi dari jurnal |
 | `/v1/reports/balance-sheet` | GET | internal | Keuangan | — | Neraca dari jurnal |
 | `/v1/reports/aging` | GET | CRM | Keuangan | — | Ringkasan per customer per bucket |
-| `/v1/reports/budget` | GET | HRM, SCM | Keuangan | — | Sisa anggaran per cost center |
+| `/v1/reports/budget` | GET | SCM | Keuangan | — | Sisa anggaran per cost center |
 | `/v1/payroll-accruals/{run_id}` | GET | HRM | Keuangan | — | Cek status accrual |
 | `/v1/budgets/{cost_center}/remaining` | GET | HRM, SCM | Keuangan | — | Sisa anggaran untuk blokir pengiriman |
-| `/api/v1/external/payroll/{batch_code}/payment-callback` | POST | Keuangan | HRM | `payroll-accrual:{payroll_run_id}:{period}` | Kirim `PaymentStatus` payroll |
+| `/api/v1/external/payroll/{batch_code}/payment-callback` | POST | Keuangan | HRM | `payroll-payment:{payment_id}` | Kirim `PaymentStatus` payroll |
 | `/sales-orders/{id}/status` | PATCH | Keuangan | CRM | `sales-order-status:{sales_order_id}` | Ubah status menjadi `COMPLETED` saat invoice lunas |
-| `/api/v1/external/invoices/{invoice_no}/payment-callback` | POST | Keuangan | CRM | `invoice:{sales_order_id}` | Kirim `PaymentStatus` invoice |
-| `/api/v1/external/vendor-bills/{bill_no}/status` | POST | Keuangan | SCM | `vendor-bill:{supplier_invoice_no}` | Kirim status pelunasan tagihan |
+| `/api/v1/external/invoices/{invoice_no}/payment-callback` | POST | Keuangan | CRM | `invoice:{sales_order_id}:created` atau `invoice:{sales_order_id}:payment:{payment_id}` | Kirim `PaymentStatus` invoice |
+| `/api/v1/external/vendor-bills/{bill_no}/status` | POST | Keuangan | SCM | `vendor-bill:{bill_no}:created` atau `vendor-bill:{bill_no}:payment:{payment_id}` | Kirim status pelunasan tagihan |
 | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | POST | Keuangan | SCM | `vendor-debit-note:{complaint_id}` | Kirim klaim balik `VendorDebitNote` |
 
-Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH /sales-orders/{id}/status` memakai key antrean `sales-order-status:{sales_order_id}` agar retry tidak menumpuk. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM. Catatan implementasi: PATCH diantrekan setiap invoice mencapai `PAID`, setelah payment-callback; CRM menolak `409` bila order belum `SHIPPED` atau `invoice_id` belum tercatat, dan antrean me-retry. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` agar dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada callback HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
+Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created` atau `invoice:{sales_order_id}:payment:{payment_id}` untuk invoice, `payroll-payment:{payment_id}` untuk payroll, dan `vendor-bill:{bill_no}:created` atau `vendor-bill:{bill_no}:payment:{payment_id}` untuk vendor bill. Key yang sama tidak boleh dipakai untuk dua event dengan payload berbeda. `PATCH /sales-orders/{id}/status` memakai key antrean `sales-order-status:{sales_order_id}` agar retry tidak menumpuk. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM. Catatan implementasi: PATCH diantrekan setiap invoice mencapai `PAID`, setelah payment-callback; CRM menolak `409` bila order belum `SHIPPED` atau `invoice_id` belum tercatat, dan antrean me-retry. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` agar dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada callback HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
 
 ---
 
@@ -86,7 +86,11 @@ Untuk callback, key memakai key asli peristiwa yang sama, bukan key baru. `PATCH
 | 15 | Persetujuan pembayaran | `payment-approve:{payment_id}` | `POST /v1/payments/{payment_id}/approve` |
 | 16 | Period close | — (tanpa key) | `POST /v1/periods/{period}/close` |
 | 17 | Status sales order | `sales-order-status:{sales_order_id}` | `PATCH /sales-orders/{id}/status` |
-| — | Callback (semua) | key asli peristiwa, bukan key baru | callback Keuangan ke HRM, CRM, dan SCM |
+| 18 | Callback invoice — invoice terbit/DP dipakai | `invoice:{sales_order_id}:created` | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` |
+| 19 | Callback invoice — pembayaran | `invoice:{sales_order_id}:payment:{payment_id}` | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` |
+| 20 | Callback payroll — pembayaran | `payroll-payment:{payment_id}` | `POST /api/v1/external/payroll/{batch_code}/payment-callback` |
+| 21 | Callback vendor bill — bill dibuat | `vendor-bill:{bill_no}:created` | `POST /api/v1/external/vendor-bills/{bill_no}/status` |
+| 22 | Callback vendor bill — pelunasan | `vendor-bill:{bill_no}:payment:{payment_id}` | `POST /api/v1/external/vendor-bills/{bill_no}/status` |
 
 Aturan: key sama + payload sama menghasilkan response lama; key sama + payload beda ditolak `409`. Callback yang gagal masuk antrean retry dengan key asli.
 
