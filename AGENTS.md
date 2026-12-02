@@ -14,6 +14,7 @@ Baca file ini sebelum mengubah klaim bisnis, path, field, atau status:
 | `DIAGRAM-INDEX.md` | Daftar diagram dan generator | Mengubah gambar Bab II |
 | `PATCH-GOOGLE-DOCS.md` / `.docx` | Patch copy-paste empat tab Google Doc | Mengedit Google Doc |
 | `PATCH-KEUANGAN.md` / `.docx` | Patch fokus tab Keuangan; path otomatis sudah dijalankan | Menyunting tab Keuangan |
+| `WORKFLOW-GOOGLE-DOCS.md` | Prosedur eksekusi patch ke Google Doc lewat MCP: batas tab, indeks tabel, `dryRun`, verifikasi | Menyunting atau mengulang eksekusi patch Google Doc |
 | `proposal-final/INDEX.md` dan `*.md` di folder itu | Transkrip Markdown dari empat PDF proposal final; turunan, bukan sumber kebenaran | Membaca dan mencari isi proposal final |
 | `API-ENDPOINT-MATRIX.md` / `.docx` | Ringkasan sinkron endpoint empat divisi: resource, path final, kondisi di tiap PDF, endpoint internal, callback, idempotency key, dan pemetaan status; turunan dari tiga dokumen kanonik | Menjawab path/method/key/status lintas divisi sebelum menyunting proposal |
 Google Doc dan `Proposal UAS IAK_Kelompok 7.pdf` adalah **salinan keluaran**, bukan sumber. Jangan menyalin klaim darinya tanpa mencocokkan ke tiga file di atas. Transkrip Markdown di `proposal-final/` juga salinan turunan; mulai dari `proposal-final/INDEX.md`.
