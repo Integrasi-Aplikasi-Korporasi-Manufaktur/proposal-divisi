@@ -54,7 +54,7 @@ Sebelum membuat atau mengubah diagram Bab II, baca `DIAGRAM-GRAPHVIZ-RULES.md`. 
 
 ## 5. Batas dengan repo kode
 
-`../Keuangan-Manufaktur/` adalah repo implementasi. Keputusan di sini mengalir ke sana lewat `AGENTS.md` repo kode. Jangan menulis kode aplikasi di workspace ini; jangan mengubah kode di sana saat tugasnya proposal.
+`../Keuangan-Manufaktur/`, `../CRM-Manufaktur/`, dan `../HRM-Manufaktur/` adalah repo implementasi; SCM belum punya kode. Kontrak di sini sumber kebenaran untuk ketiganya; alur sinkron lintas repo ada di `../AGENTS.md`. Jangan menulis kode aplikasi di workspace ini; jangan mengubah kode di sana saat tugasnya proposal.
 
 ## 6. Perintah
 
