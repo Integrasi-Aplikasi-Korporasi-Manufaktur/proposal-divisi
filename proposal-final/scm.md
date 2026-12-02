@@ -1,6 +1,6 @@
 ---
 source: "Proposal Kelompok 8_scm.pdf"
-source_path: "/home/primarizki/project/proposal-divisi/proposal-final/Proposal Kelompok 8_scm.pdf"
+source_path: "proposal-final/Proposal Kelompok 8_scm.pdf"
 pages: 16
 extracted_at: 2026-11-24
 method: "pdftotext -layout"

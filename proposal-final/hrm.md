@@ -1,6 +1,6 @@
 ---
 source: Rancangan_Sistem_HRM_Kelompok12.pdf
-source_path: /home/primarizki/project/proposal-divisi/proposal-final/Rancangan_Sistem_HRM_Kelompok12.pdf
+source_path: proposal-final/Rancangan_Sistem_HRM_Kelompok12.pdf
 pages: 20
 extracted_at: 2026-11-24
 method: "pdftotext -layout"

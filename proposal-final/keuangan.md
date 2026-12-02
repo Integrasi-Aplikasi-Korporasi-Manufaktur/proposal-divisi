@@ -1,6 +1,6 @@
 ---
 source: "UAS IAK GRUP 2 MANUFAKTUR.pdf"
-source_path: "/home/primarizki/project/proposal-divisi/proposal-final/UAS IAK GRUP 2 MANUFAKTUR.pdf"
+source_path: "proposal-final/UAS IAK GRUP 2 MANUFAKTUR.pdf"
 pages: 27
 extracted_at: 2026-11-24
 method: "pdftotext -layout"

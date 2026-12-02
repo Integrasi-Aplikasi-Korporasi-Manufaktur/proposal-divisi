@@ -19,6 +19,8 @@ Baca file ini sebelum mengubah klaim bisnis, path, field, atau status:
 | `API-ENDPOINT-MATRIX.md` / `.docx` | Ringkasan sinkron endpoint empat divisi: resource, path final, kondisi di tiap PDF, endpoint internal, callback, idempotency key, dan pemetaan status; turunan dari tiga dokumen kanonik | Menjawab path/method/key/status lintas divisi sebelum menyunting proposal |
 Google Doc dan `Proposal UAS IAK_Kelompok 7.pdf` adalah **salinan keluaran**, bukan sumber. Jangan menyalin klaim darinya tanpa mencocokkan ke tiga file di atas. Transkrip Markdown di `proposal-final/` juga salinan turunan; mulai dari `proposal-final/INDEX.md`.
 
+`proposal-final/{crm,hrm,keuangan,scm}.md` memuat `source_path:` absolut hasil ekstraksi. Itu metadata, bukan acuan lokasi: PDF sumbernya ada di folder yang sama dan ikut ter-track. Jangan membuka file lewat path absolut tersebut. Saat menyentuh file itu atau memindahkan repo, normalisasi `source_path` menjadi path relatif repo (mis. `proposal-final/Proposal UAS IAK_Kelompok 7.pdf`); jangan menulis path absolut baru.
+
 ## 2. Aturan sinkron
 
 - Perubahan keputusan menyentuh tiga dokumen kanonik dan turunannya dalam satu perubahan: `HASIL-DISKUSI-FINAL.md`, `API-CONTRACT.md`, `SINKRONISASI-4-DIVISI.md`, lalu regenerasi `API-ENDPOINT-MATRIX.md` dan `API-ENDPOINT-MATRIX.docx`. Jangan hanya mengubah salah satunya.
