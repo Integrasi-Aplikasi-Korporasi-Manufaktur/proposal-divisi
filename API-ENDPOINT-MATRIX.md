@@ -29,11 +29,17 @@ Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penand
 | Payroll status | `GET /v1/payroll-accruals/{run_id}` | — | — | — | — | `GET /v1/payroll-accruals/{run_id}` | Final |
 | Sisa anggaran | `GET /v1/budgets/{cost_center}/remaining` | — | — | — | — | `GET /v1/reports/budget` | Final |
 | Laporan aging | `GET /v1/reports/aging` | — | — | — | — | `GET /v1/reports/aging` | Final |
-| Quality complaint | `POST /quality-complaints` | `POST /quality-complaints` | — | — | — | callback `PATCH /complaints/{id}/status` | Final |
-| Quality complaint callback | `PATCH /complaints/{id}/status` | `PATCH /complaints/{id}/status` | — | — | — | — | Final |
-| Production request | `POST /production-requests` | `POST /production-requests` | `POST /api/scm/production-requests` (stale) | — | — | — | Final (path; payload terbuka) |
+| Quality complaint | `POST /quality-complaints`, `GET /quality-complaints/{id}` | `POST /quality-complaints` | — | — | — | callback `PATCH /complaints/{id}/status` | Final |
+| Quality complaint callback | `PATCH /complaints/{id}/status` | `PATCH /complaints/{id}/status`; alias `/v1/complaints/{id}/status` | — | — | — | — | Final |
+| Production request | `POST /production-requests`, `GET /production-requests/{id}` | `POST /production-requests`, `GET /production-requests/{id}` | `POST /api/scm/production-requests` (stale) | — | — | — | Final (path; payload terbuka) |
+| Sales order status | `PATCH /sales-orders/{id}/status` | `PATCH /sales-orders/{id}/status`; alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | — | — | — | dipanggil Keuangan | Final |
+| Employee directory | `GET /api/v1/external/employees`, `GET /api/v1/external/employees/{employee_code}` | — | — | `GET /api/v1/external/employees` | — | dipanggil CRM, SCM | Final |
+| Manpower request | `POST`, `GET` `/api/v1/external/manpower-requests` | — | — | `POST`, `GET` `/api/v1/external/manpower-requests` | — | dipanggil CRM, SCM | Final |
+| Manpower status | `PATCH /v1/manpower-requests/{request_code}/status` | `PATCH /v1/manpower-requests/{request_code}/status` | — | — | — | — | Usulan (masa depan) |
+| Sales commission | `GET /v1/sales/komisi` | `GET /v1/sales/komisi` | — | — | — | dipanggil HRM | Final |
+| Overtime log | `GET /v1/operasional/lembur` | — | `GET /v1/operasional/lembur` | — | — | dipanggil HRM | Usulan |
 
-Transkrip HRM tidak mencantumkan path konkret; rincian nama endpoint dan field masih disepakati bersama kelompok besar. Transkrip Keuangan sudah memakai path final untuk endpoint yang di-serve, tetapi tidak merinci `GET /v1/payroll-accruals/{run_id}`, `GET /v1/budgets/{cost_center}/remaining`, dan `GET /v1/reports/aging` pada tabel endpointnya.
+Transkrip HRM tidak mencantumkan path konkret; path aktual HRM, CRM, dan SCM untuk integrasi non-Keuangan didokumentasikan di `API-CONTRACT.md` §3.1. Transkrip Keuangan sudah memakai path final untuk endpoint yang di-serve, tetapi tidak merinci `GET /v1/payroll-accruals/{run_id}`, `GET /v1/budgets/{cost_center}/remaining`, dan `GET /v1/reports/aging` pada tabel endpointnya.
 
 ---
 
@@ -91,6 +97,9 @@ Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created`
 | 20 | Callback payroll — pembayaran | `payroll-payment:{payment_id}` | `POST /api/v1/external/payroll/{batch_code}/payment-callback` |
 | 21 | Callback vendor bill — bill dibuat | `vendor-bill:{bill_no}:created` | `POST /api/v1/external/vendor-bills/{bill_no}/status` |
 | 22 | Callback vendor bill — pelunasan | `vendor-bill:{bill_no}:payment:{payment_id}` | `POST /api/v1/external/vendor-bills/{bill_no}/status` |
+| 23 | Permintaan tenaga kerja | `manpower-request:{request_code}` | `POST /api/v1/external/manpower-requests` |
+| 24 | Production request | `production-request:{sales_order_id}` | `POST /production-requests` |
+| 25 | Quality complaint | `quality-complaint:{complaint_id}` | `POST /quality-complaints` |
 
 Aturan: key sama + payload sama menghasilkan response lama; key sama + payload beda ditolak `409`. Callback yang gagal masuk antrean retry dengan key asli.
 
@@ -101,7 +110,7 @@ Aturan: key sama + payload sama menghasilkan response lama; key sama + payload b
 | Objek | Status internal | Status boundary | Catatan |
 |---|---|---|---|
 | Invoice (Keuangan) | `ISSUED → PARTIALLY_PAID → PAID` | `UNPAID → PARTIAL → PAID` | Callback wajib memakai `PARTIAL`, bukan `PARTIALLY_PAID`; `OVERDUE` dihitung saat dibaca |
-| Payroll batch (HRM) | `DRAFT → MENUNGGU_PEMBAYARAN → PAID` | `UNPAID → PAID / FAILED` | Transisi awal oleh HRM, pelunasan oleh Keuangan |
+| Payroll batch (HRM) | `DRAFT → MENUNGGU_PEMBAYARAN → PAID` | `UNPAID → PAID / FAILED` | Transisi awal oleh HRM, pelunasan oleh Keuangan; skema callback menerima `REJECTED` sebagai alias `FAILED` |
 | Payroll (Keuangan) | `POSTED → PAID` | `UNPAID → PAID / FAILED` | `FAILED` dibaca dari data pembayaran, bukan status entitas; `FAILED` tidak mengubah `POSTED` |
 | Vendor bill (SCM/Keuangan) | `MATCHED → UNPAID → PAID` | `UNPAID → PAID` | Transisi oleh Keuangan |
 
@@ -133,6 +142,6 @@ Enam item berikut belum menjadi keputusan final (`SINKRONISASI-4-DIVISI.md` §6)
 | Format `payroll_run_id` dan `period` | Disebut belum disinkron di `AGENTS.md` | HRM + Keuangan |
 | Nominal `MaterialBudgetReservation` | Batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
 | Persentase DP | Contoh memakai 30%, aturan hanya menyebut wajib | CRM + Keuangan |
-| Path `/employees?role=sales` | Belum masuk `API-CONTRACT` | HRM + CRM |
+| Path dan payload `GET /v1/operasional/lembur` | Repo SCM belum ada; HRM masih memakai mock | SCM + HRM |
 
 Item pada tabel ini tidak boleh ditulis sebagai keputusan final di proposal mana pun; tandai sebagai usulan.

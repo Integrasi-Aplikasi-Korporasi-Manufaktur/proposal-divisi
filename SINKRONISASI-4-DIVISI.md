@@ -88,7 +88,10 @@ Nilai `PaymentStatus` pada callback wajib memakai enum boundary: invoice `ISSUED
 | Payroll accrual | `payroll-accrual:{payroll_run_id}:{period}` |
 | Pembayaran | `payment:{reference_type}:{reference_id}` |
 | Persetujuan pembayaran | `payment-approve:{payment_id}` |
-| Period close | `period-close:{period}` |
+| Period close | — (tanpa key) |
+| Permintaan tenaga kerja | `manpower-request:{request_code}` |
+| Production request | `production-request:{sales_order_id}` |
+| Quality complaint | `quality-complaint:{complaint_id}` |
 | Callback | key asli peristiwa, bukan key baru |
 
 Aturan: key sama + payload sama → response lama; key sama + payload beda → `409`. Callback gagal diulang dengan key asli.
@@ -134,30 +137,38 @@ Aturan: key sama + payload sama → response lama; key sama + payload beda → `
 | SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Kirim status pelunasan tagihan |
 | SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Kirim VendorDebitNote |
 
-`PATCH /sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM yang sudah dikunci di tiga dokumen (proposal CRM, `HASIL-DISKUSI-FINAL`, `API-CONTRACT`) dan di diagram. Ini satu-satunya pengecualian; jangan menambah pengecualian baru.
+`PATCH /sales-orders/{id}/status` tanpa `/v1` adalah path kanonik milik CRM yang sudah dikunci di tiga dokumen (proposal CRM, `HASIL-DISKUSI-FINAL`, `API-CONTRACT`) dan di diagram. Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/complaints/{id}/status` didokumentasikan di §2.2a untuk kompatibilitas; klien baru memakai path tanpa `/v1`.
 
 ### 2.2a Path mitra yang final
 
 | Pemilik | Method | Path | Pemanggil | Fungsi |
 |---|---|---|---|---|
-| SCM | POST | `/production-requests` | CRM | Permintaan produksi |
+| SCM | POST | `/production-requests` | CRM | Permintaan produksi; payload masih **usulan** |
+| SCM | GET | `/production-requests/{id}` | CRM | Baca status produksi |
 | SCM | POST | `/quality-complaints` | CRM | Komplain kualitas beserta `lot_no` |
+| SCM | GET | `/quality-complaints/{id}` | CRM | Baca status penanganan komplain |
 | CRM | PATCH | `/complaints/{id}/status` | SCM | Callback status komplain kualitas |
+| CRM | PATCH | `/sales-orders/{id}/status` | SCM, Keuangan | Ubah status pesanan; alias `/v1/sales-orders/{id}/status` dan `/v1/crm/orders/{id}/status` |
+| CRM | PATCH | `/v1/complaints/{id}/status` | SCM | Alias ber-prefix `/v1` dari `/complaints/{id}/status` |
+| CRM | GET | `/v1/sales/komisi?periode=YYYY-MM` | HRM | Komisi sales untuk payroll |
+| HRM | GET | `/api/v1/external/employees` | CRM, SCM | Daftar karyawan; query `role`, `status`, `k3_valid` |
+| HRM | GET | `/api/v1/external/employees/{employee_code}` | CRM, SCM | Profil karyawan dan status K3 |
+| HRM | POST | `/api/v1/external/manpower-requests` | CRM, SCM | Ajukan permintaan tenaga kerja |
+| HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan |
 
-Ketiga path ini dimiliki mitra, jadi tidak memakai prefix `/v1` Keuangan.
+Path tanpa `/v1` milik mitra. Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/complaints/{id}/status` dipertahankan untuk kompatibilitas; klien baru memakai path tanpa `/v1`.
 
-### 2.3 Dilayani mitra untuk CRM/SCM/HRM (usulan, perlu konfirmasi pemilik)
+### 2.3 Dilayani mitra (usulan, perlu konfirmasi pemilik)
 
 | Pemilik | Method | Path | Pemanggil | Fungsi |
 |---|---|---|---|---|
 | CRM | GET | `/customers/{id}` | Keuangan | Data customer dan `credit_limit_minor` |
 | CRM | GET | `/sales-orders/{id}` | Keuangan | Detail sales order dan termin |
 | SCM | GET | `/products`, `/products/{id}` | CRM | Produk, harga, stok |
-| HRM | GET | `/employees?role=sales` | CRM | Daftar sales |
-| HRM | POST | `/manpower-requests` | SCM, CRM | Permintaan tenaga kerja |
-| HRM | POST | `/overtime-logs` | SCM | Data lembur shift |
+| SCM | GET | `/v1/operasional/lembur?periode=YYYY-MM` | HRM | Data lembur shift; repo SCM belum ada |
+| CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | HRM | **Masa depan**: ubah status permintaan tenaga kerja |
 
-Enam baris di tabel ini belum ada di kontrak final Keuangan. Statusnya **usulan**; pemilik path harus mengonfirmasi sebelum implementasi. Jangan menganggapnya final hanya karena tercantum di sini.
+Lima baris di tabel ini belum final. Statusnya **usulan**; pemilik path harus mengonfirmasi sebelum implementasi. Jangan menganggapnya final hanya karena tercantum di sini.
 
 ---
 
@@ -342,6 +353,6 @@ Langkah yang tidak boleh dibalik:
 | Format `payroll_run_id` dan `period` | Disebut belum disinkron di `AGENTS.md` | HRM + Keuangan |
 | Nominal `MaterialBudgetReservation` | Batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
 | Persentase DP | Contoh memakai 30%, aturan hanya menyebut wajib | CRM + Keuangan |
-| Path `/employees?role=sales` | Belum masuk `API-CONTRACT` | HRM + CRM |
+| Path dan payload `GET /v1/operasional/lembur` | Repo SCM belum ada; HRM masih memakai mock | SCM + HRM |
 
 Item di tabel ini **tidak boleh** ditulis sebagai keputusan final di proposal mana pun. Tandai sebagai usulan.

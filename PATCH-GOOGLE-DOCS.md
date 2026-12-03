@@ -4,7 +4,7 @@
 
 **Hasil tes Google Drive MCP:** berhasil. Autentikasi OAuth aktif sebagai `whyichoosethis@gmail.com`, dokumen terbaca, dan empat tab terdeteksi: CRM (`t.tw6rt6uefqmd`), HRM (`t.qc8rdbg7lduo`), Keuangan (`t.0`), SCM (`t.h7ouvevwyopp`). Tool `findAndReplaceInDoc` juga berhasil menghitung kecocokan dalam mode `dryRun`.
 
-**Status penulisan:** untuk tab Keuangan, lima penggantian path otomatis sudah dijalankan pada 2026-11-22 dan detail sisanya ada di `PATCH-KEUANGAN.md`. Tab CRM, HRM, dan SCM belum ditulis. Perubahan struktural tetap perlu paste manual. Pembaruan teks 2026-11-24 menambahkan baris kelima callback, daftar 16 key idempotensi, tiga path final, kesetaraan `run_id`/`payroll_run_id`/`batch_code`, serta pemisahan `PARTIALLY_PAID` dari `PARTIAL`; pembaruan ini belum diterapkan ke Google Doc.
+**Status penulisan:** untuk tab Keuangan, lima penggantian path otomatis sudah dijalankan pada 2026-11-22 dan detail sisanya ada di `PATCH-KEUANGAN.md`. Tab CRM, HRM, dan SCM belum ditulis. Perubahan struktural tetap perlu paste manual. Pembaruan teks 2026-11-24 menambahkan baris kelima callback, daftar 19 key idempotensi, tiga path final, kesetaraan `run_id`/`payroll_run_id`/`batch_code`, serta pemisahan `PARTIALLY_PAID` dari `PARTIAL`; pembaruan ini belum diterapkan ke Google Doc.
 
 **Cara pakai:** jalankan bagian **OTOMATIS** lebih dulu, baru paste bagian **MANUAL**. Buka tab yang disebut, cari teks pada bagian **GANTI**, lalu paste teks pada bagian **MENJADI**. Untuk tabel, hapus tabel lama lalu paste tabel baru dari `PATCH-GOOGLE-DOCS.docx` agar tetap berbentuk tabel. Bagian **OTOMATIS** bisa dijalankan lewat `findAndReplaceInDoc` bila diminta.
 
@@ -28,21 +28,26 @@ Ganti seluruh Tabel 2.2 dengan:
 | CRM | Daftar dan detail pesanan | GET | `/sales-orders`, `/sales-orders/{id}` |
 | CRM | Ubah status pesanan | PATCH | `/sales-orders/{id}/status` |
 | CRM | Ubah status komplain kualitas | PATCH | `/complaints/{id}/status` |
+| CRM | Data komisi sales | GET | `/v1/sales/komisi?periode=YYYY-MM` |
 | SCM | Produk, harga, dan stok | GET | `/products`, `/products/{id}` |
 | SCM | Permintaan produksi | POST | `/production-requests` |
+| SCM | Status produksi | GET | `/production-requests/{id}` |
 | SCM | Komplain kualitas produk | POST | `/quality-complaints` |
+| SCM | Status komplain kualitas | GET | `/quality-complaints/{id}` |
 | Keuangan | Cek limit kredit | POST | `/v1/credit-checks` |
 | Keuangan | DP customer | POST | `/v1/customer-advances` |
 | Keuangan | Pembuatan invoice | POST | `/v1/invoices` |
 | Keuangan | Credit note | POST | `/v1/credit-notes` |
 | Keuangan | Aging per customer | GET | `/v1/reports/aging` |
-| HRM | Daftar karyawan sales | GET | `/employees?role=sales` |
+| HRM | Daftar karyawan sales; query `role=sales` | GET | `/api/v1/external/employees` |
+| HRM | Ajukan permintaan tenaga kerja | POST | `/api/v1/external/manpower-requests` |
+| HRM | Baca status permintaan tenaga kerja | GET | `/api/v1/external/manpower-requests` |
 
-Catatan: path Keuangan sudah final. `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` sudah final. Path CRM, SCM, dan HRM lainnya tetap usulan pemilik masing-masing.
+Catatan: path Keuangan sudah final. Path eksternal HRM (`/api/v1/external/...`), `/v1/sales/komisi`, `GET /production-requests/{id}`, `GET /quality-complaints/{id}`, `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` sudah final. Path CRM dan SCM lainnya tetap usulan pemilik masing-masing.
 
 **GANTI** (C13) kalimat “Nama endpoint pada Tabel 2.2 masih bersifat usulan awal” dengan:
 
-> Nama endpoint pada Tabel 2.2 terdiri atas path final dan path usulan. Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final. `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` juga sudah final. Path CRM, SCM, dan HRM lainnya tetap usulan pemilik masing-masing.
+> Nama endpoint pada Tabel 2.2 terdiri atas path final dan path usulan. Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final. Path eksternal HRM (`/api/v1/external/employees`, `/api/v1/external/manpower-requests`), `/v1/sales/komisi`, `GET /production-requests/{id}`, `GET /quality-complaints/{id}`, `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` juga sudah final. Path CRM dan SCM lainnya tetap usulan pemilik masing-masing.
 
 ### CRM-B · Subbab 2.3 paragraf penagihan — MANUAL
 
@@ -263,7 +268,7 @@ Setelah replace, periksa Tabel 2.3 dan 2.4 karena metode dan pemanggil berada di
 
 > **2.7 DP, Credit Note, dan Period Close**
 >
-> DP diterima melalui `POST /v1/customer-advances` dengan key `customer-advance:{sales_order_id}` dan dicatat sebagai liabilitas `CustomerAdvance`. Saat invoice, DP dipotong dari piutang. Komplain kualitas dengan keputusan `POTONGAN_HARGA` memicu `CreditNote` melalui `POST /v1/credit-notes` dengan key `credit-note:{complaint_id}`; tidak ada refund tunai. Bila lot cacat berasal dari supplier, Keuangan menerbitkan `VendorDebitNote` dan mengirimkannya ke SCM melalui `POST /api/v1/external/vendor-debit-notes/{debit_note_no}`. Payload callback memuat `lot_no`, `supplier_code`, `amount_minor`, dan `currency`, dengan `amount_minor` integer dan `currency: "IDR"`. Callback memakai idempotency key `vendor-debit-note:{complaint_id}`; pengiriman ulang memakai key asli. Buku periode ditutup tanggal 5 bulan berikutnya melalui `POST /v1/periods/{period}/close` dengan key `period-close:{period}`; mutasi setelah close ditolak `422 PERIOD_CLOSED` sampai dibuka dengan persetujuan tertulis. Laporan laba rugi, neraca, aging, dan sisa anggaran tersedia melalui `/v1/reports/*`.
+> DP diterima melalui `POST /v1/customer-advances` dengan key `customer-advance:{sales_order_id}` dan dicatat sebagai liabilitas `CustomerAdvance`. Saat invoice, DP dipotong dari piutang. Komplain kualitas dengan keputusan `POTONGAN_HARGA` memicu `CreditNote` melalui `POST /v1/credit-notes` dengan key `credit-note:{complaint_id}`; tidak ada refund tunai. Bila lot cacat berasal dari supplier, Keuangan menerbitkan `VendorDebitNote` dan mengirimkannya ke SCM melalui `POST /api/v1/external/vendor-debit-notes/{debit_note_no}`. Payload callback memuat `lot_no`, `supplier_code`, `amount_minor`, dan `currency`, dengan `amount_minor` integer dan `currency: "IDR"`. Callback memakai idempotency key `vendor-debit-note:{complaint_id}`; pengiriman ulang memakai key asli. Buku periode ditutup tanggal 5 bulan berikutnya melalui `POST /v1/periods/{period}/close` tanpa Idempotency-Key; mutasi setelah close ditolak `422 PERIOD_CLOSED` sampai dibuka dengan persetujuan tertulis. Laporan laba rugi, neraca, aging, dan sisa anggaran tersedia melalui `/v1/reports/*`.
 
 ### K-L · Gambar
 
@@ -294,7 +299,7 @@ Gambar tambahan opsional, sisipkan sebagai 2.6.x:
 | `gambar-2-6-4-anggaran-konsinyasi.png` | Anggaran bahan dan konsinyasi |
 | `gambar-2-6-5-status-close.png` | Status boundary, maker–checker, period close |
 
-### K-M · Daftar 16 Key Idempotensi — MANUAL (2026-11-24)
+### K-M · Daftar 19 Key Idempotensi — MANUAL (2026-11-24)
 
 **SISIPKAN** di Subbab 2.5 sebagai daftar siap paste:
 
@@ -313,7 +318,10 @@ Gambar tambahan opsional, sisipkan sebagai 2.6.x:
 > 13. Payroll accrual — `payroll-accrual:{payroll_run_id}:{period}`
 > 14. Pembayaran — `payment:{reference_type}:{reference_id}`
 > 15. Persetujuan pembayaran — `payment-approve:{payment_id}`
-> 16. Penutupan periode — `period-close:{period}`
+> 16. Penutupan periode — (tanpa key)
+> 17. Permintaan tenaga kerja — `manpower-request:{request_code}`
+> 18. Production request — `production-request:{sales_order_id}`
+> 19. Quality complaint — `quality-complaint:{complaint_id}`
 
 > Callback Keuangan ke HRM, CRM, dan SCM memakai key asli peristiwa yang sama, bukan key baru. `PATCH /sales-orders/{id}/status` tidak menetapkan key tersendiri. Key sama dengan payload sama menghasilkan response lama; payload beda ditolak `409`.
 
@@ -433,7 +441,7 @@ Jalankan `findAndReplaceInDoc` mode `dryRun` sebelum menerapkan baris-baris ini;
 | Keuangan | Subbab 2.4.3 | `mengubah status menjadi PARTIALLY_PAID` | `mengubah status internal menjadi PARTIALLY_PAID`; callback memakai `PARTIAL`; `FAILED` dibaca dari data pembayaran |
 | Keuangan | Subbab 2.7 | `VendorDebitNote` tanpa path callback | callback, payload `lot_no`/`supplier_code`/`amount_minor`/`currency`, dan key `vendor-debit-note:{complaint_id}` |
 | HRM | Subbab 2.5.2 | paragraf payroll tanpa penjelas id | tambah kesetaraan `run_id`/`payroll_run_id`/`batch_code` |
-| Keuangan | Subbab 2.5 | tidak ada daftar key | sisipkan daftar 16 key idempotensi (K-M) |
+| Keuangan | Subbab 2.5 | tidak ada daftar key | sisipkan daftar 19 key idempotensi (K-M) |
 
 ---
 
@@ -451,5 +459,5 @@ Jalankan `findAndReplaceInDoc` mode `dryRun` sebelum menerapkan baris-baris ini;
 - [ ] K-I: status internal `PARTIALLY_PAID` dipisahkan dari nilai boundary `PARTIAL`; `FAILED` dibaca dari data pembayaran (Keuangan).
 - [ ] Subbab 2.7: callback VDN memuat path, payload `lot_no`/`supplier_code`/`amount_minor`/`currency`, dan key `vendor-debit-note:{complaint_id}` (Keuangan).
 - [ ] HRM-C dan K-F: kesetaraan `run_id`/`payroll_run_id`/`batch_code` tercantum pada paragraf payroll.
-- [ ] K-M: daftar 16 key idempotensi disisipkan; key `payment:{reference_type}:{reference_id}`, `payment-approve:{payment_id}`, dan `period-close:{period}` ikut lengkap.
+- [ ] K-M: daftar 19 key idempotensi disisipkan; key `payment:{reference_type}:{reference_id}`, `payment-approve:{payment_id}`, `manpower-request:{request_code}`, `production-request:{sales_order_id}`, dan `quality-complaint:{complaint_id}` ikut lengkap; penutupan periode tanpa key.
 - [ ] Ringkasan find-and-replace 2026-11-24 dihitung dengan `dryRun` bila find-and-replace dijalankan.

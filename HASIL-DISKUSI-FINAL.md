@@ -123,6 +123,8 @@ flowchart TD
 | SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Kirim status pelunasan tagihan |
 | SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Kirim `VendorDebitNote` hasil komplain kualitas |
 
+Endpoint mitra yang dipanggil modul lain (HRM, CRM, SCM) dan belum masuk tabel di atas didokumentasikan di `API-CONTRACT.md` §3.1.
+
 ### 2.4 Idempotency key per peristiwa
 
 | Peristiwa | Key |
@@ -142,7 +144,10 @@ flowchart TD
 | Payroll accrual | `payroll-accrual:{payroll_run_id}:{period}` |
 | Pembayaran | `payment:{reference_type}:{reference_id}` |
 | Persetujuan pembayaran | `payment-approve:{payment_id}` |
-| Penutupan periode | `period-close:{period}` |
+| Penutupan periode | — (tanpa key) |
+| Permintaan tenaga kerja | `manpower-request:{request_code}` |
+| Production request | `production-request:{sales_order_id}` |
+| Quality complaint | `quality-complaint:{complaint_id}` |
 | Callback | Key asli peristiwa yang sama, bukan key baru |
 
 ---
