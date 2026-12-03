@@ -181,13 +181,35 @@ Payload callback yang dibaca mitra:
 
 Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{complaint_id}` dengan payload `lot_no`, `supplier_code`, `amount_minor`, `currency`. Callback gagal tetap diantrikan dan diulang dengan key asli. Callback tanpa token hanya diizinkan pada demo dengan flag eksplisit di mitra; konfigurasi produksi wajib mengisi token/API key.
 
+### 3.1 Endpoint mitra yang dipanggil modul lain
+
+Path di bawah adalah path aktual yang sudah dipakai lintas divisi. Yang belum punya repo atau belum dipanggil ditandai **usulan/masa depan**; jangan dianggap final.
+
+| Pemilik | Method | Path | Pemanggil | Fungsi | Idempotency-Key |
+|---|---|---|---|---|---|
+| HRM | GET | `/api/v1/external/employees` | CRM, SCM | Daftar karyawan; query `role` (`CRM_SALES`/`sales`, `SCM_OPS`/`ops`), `status`, `k3_valid` | — |
+| HRM | GET | `/api/v1/external/employees/{employee_code}` | CRM, SCM | Profil karyawan dan status K3 | — |
+| HRM | POST | `/api/v1/external/manpower-requests` | CRM, SCM | Ajukan permintaan tenaga kerja | `manpower-request:{request_code}` |
+| HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan; CRM mencocokkan `request_code` | — |
+| CRM | GET | `/v1/sales/komisi?periode=YYYY-MM` | HRM | Komisi sales untuk payroll; field `kode_karyawan`, `nama`, `total_komisi`, `jumlah_deal` | — |
+| CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | HRM (belum dipanggil) | **Usulan/masa depan**: ubah status permintaan tenaga kerja | — |
+| CRM | PATCH | `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | SCM, Keuangan | Alias ber-prefix `/v1` dari `/sales-orders/{id}/status` | `sales-order-status:{sales_order_id}` |
+| CRM | PATCH | `/v1/complaints/{id}/status` | SCM | Alias ber-prefix `/v1` dari `/complaints/{id}/status` | — |
+| SCM | POST | `/production-requests` | CRM | Permintaan produksi; payload masih **usulan** | `production-request:{sales_order_id}` |
+| SCM | GET | `/production-requests/{id}` | CRM | Baca status produksi | — |
+| SCM | POST | `/quality-complaints` | CRM | Komplain kualitas beserta `lot_no` | `quality-complaint:{complaint_id}` |
+| SCM | GET | `/quality-complaints/{id}` | CRM | Baca status penanganan komplain | — |
+| SCM | GET | `/v1/operasional/lembur?periode=YYYY-MM` | HRM | Data lembur shift; **usulan** karena repo SCM belum ada | — |
+
+Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/complaints/{id}/status` dipertahankan untuk kompatibilitas; klien baru memakai path tanpa `/v1`.
+
 ---
 
 ## 4. Aturan bersama
 
 - **Transport**: REST `/v1`, JSON, `X-Request-ID` diteruskan, waktu ISO-8601 UTC.
 - **Uang**: `amount_minor` integer dan `currency: "IDR"`. PPN 11%, termin default 30 hari.
-- **Idempotensi**: key sama + payload sama → response lama; payload beda → `409`. Callback gagal diulang dengan key asli. Callback vendor debit note memakai key `vendor-debit-note:{complaint_id}`; semua key lain mengikuti kolom Idempotency-Key §2.
+- **Idempotensi**: key sama + payload sama → response lama; payload beda → `409`. Callback gagal diulang dengan key asli. Callback vendor debit note memakai key `vendor-debit-note:{complaint_id}`; key lintas divisi di luar Keuangan: `manpower-request:{request_code}`, `production-request:{sales_order_id}`, `quality-complaint:{complaint_id}`; semua key lain mengikuti kolom Idempotency-Key §2.
 - **Diskon**: `POST /v1/discounts/calculate` adalah kalkulasi murni tanpa penyimpanan dan tanpa `Idempotency-Key`. Tier kuantitas: `>=500` → `10%`, `>=100` → `5%`, selain itu `0%`; persen bulat, tidak bertumpuk. CRM yang menerapkan diskon ke quotation dan mengirim harga bersih pada invoice.
 - **Auth callback**: Keuangan mengirim Bearer/API key sesuai konfigurasi mitra. HRM memakai OAuth client `kel2_keuangan`; CRM memakai `X-API-Key`; SCM memakai Bearer. Credential diisi lewat environment dan tidak disimpan di repo. `CALLBACK_ALLOW_UNAUTHENTICATED=1` hanya untuk demo; bila `0` dan key kosong, callback tetap diantrekan tetapi gagal dengan `last_error` dan masuk retry, bukan dikirim tanpa auth. Callback gagal tidak membatalkan transaksi; masuk antrean retry dengan key asli.
 - **API key masuk**: mitra dapat memakai `X-API-Key` selain Bearer. Key disimpan sebagai hash SHA-256 di tabel `api_keys` dengan scope; plaintext hanya ditampilkan sekali saat dibuat lewat `scripts/manage_api_key.py`. Key nonaktif → `401`; scope kurang → `403`.
@@ -202,7 +224,7 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
   | Payroll batch (HRM/Keuangan) | HRM: `DRAFT`, `MENUNGGU_PEMBAYARAN`, `PAID`; Keuangan: `POSTED`, `PAID` | `UNPAID`, `PAID`, `FAILED` |
   | Vendor bill (SCM/Keuangan) | `MATCHED`, `UNPAID`, `PAID` | `UNPAID`, `PAID` |
 
-  `PARTIALLY_PAID` adalah status internal, bukan nilai callback; invoice memakai `PARTIAL`. `FAILED` dibaca dari data pembayaran, bukan status entitas. Rincian pemetaan juga ada di `HASIL-DISKUSI-FINAL.md` bagian 4.
+  `PARTIALLY_PAID` adalah status internal, bukan nilai callback; invoice memakai `PARTIAL`. `FAILED` dibaca dari data pembayaran, bukan status entitas. Callback payroll ke HRM menerima `REJECTED` sebagai alias `FAILED`; Keuangan hanya mengirim `UNPAID`/`PAID`. Rincian pemetaan juga ada di `HASIL-DISKUSI-FINAL.md` bagian 4.
 - **Audit**: semua perubahan saldo/status dicatat; token tidak pernah disimpan di log.
 - **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice; jurnal payroll memakai gross dengan utang PPh 21/BPJS, sedangkan pembayaran net dan remitansi dipisah.
 - **Item terbuka**: `absent_deduction_minor` belum punya akun jurnal; potongan absen masih ditolak. DP 30% sebelum PPN tetap dihitung CRM; Keuangan memotong nominal DP apa adanya dari total invoice bruto.
