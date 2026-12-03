@@ -201,7 +201,7 @@ Path di bawah adalah path aktual yang sudah dipakai lintas divisi. Yang belum pu
 | SCM | GET | `/quality-complaints/{id}` | CRM | Baca status penanganan komplain | — |
 | SCM | GET | `/v1/operasional/lembur?periode=YYYY-MM` | HRM | Data lembur shift; **usulan** karena repo SCM belum ada | — |
 
-Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/complaints/{id}/status` dipertahankan untuk kompatibilitas; klien baru memakai path tanpa `/v1`.
+Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/complaints/{id}/status` dipertahankan untuk kompatibilitas; klien baru memakai path tanpa `/v1`. Key `production-request:{sales_order_id}` dan `quality-complaint:{complaint_id}` sudah didokumentasikan tetapi belum ditegakkan karena repo SCM belum ada.
 
 ---
 

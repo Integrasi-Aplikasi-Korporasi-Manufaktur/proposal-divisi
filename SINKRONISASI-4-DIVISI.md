@@ -137,7 +137,7 @@ Aturan: key sama + payload sama → response lama; key sama + payload beda → `
 | SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Kirim status pelunasan tagihan |
 | SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Kirim VendorDebitNote |
 
-`PATCH /sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM yang sudah dikunci di tiga dokumen (proposal CRM, `HASIL-DISKUSI-FINAL`, `API-CONTRACT`) dan di diagram. Ini satu-satunya pengecualian; jangan menambah pengecualian baru.
+`PATCH /sales-orders/{id}/status` tanpa `/v1` adalah path kanonik milik CRM yang sudah dikunci di tiga dokumen (proposal CRM, `HASIL-DISKUSI-FINAL`, `API-CONTRACT`) dan di diagram. Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/complaints/{id}/status` didokumentasikan di §2.2a untuk kompatibilitas; klien baru memakai path tanpa `/v1`.
 
 ### 2.2a Path mitra yang final
 

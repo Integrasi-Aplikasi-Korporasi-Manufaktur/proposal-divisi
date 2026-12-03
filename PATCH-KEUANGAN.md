@@ -192,7 +192,7 @@ Gambar tambahan opsional, sisipkan sebagai 2.6.x:
 > 13. Payroll accrual — `payroll-accrual:{payroll_run_id}:{period}`
 > 14. Pembayaran — `payment:{reference_type}:{reference_id}`
 > 15. Persetujuan pembayaran — `payment-approve:{payment_id}`
-> 16. Penutupan periode — `period-close:{period}`
+> 16. Penutupan periode — (tanpa key)
 
 > Callback Keuangan ke HRM, CRM, dan SCM memakai key asli peristiwa yang sama, bukan key baru. `PATCH /sales-orders/{id}/status` tidak menetapkan key tersendiri. Key sama dengan payload sama menghasilkan response lama; payload beda ditolak `409`.
 
