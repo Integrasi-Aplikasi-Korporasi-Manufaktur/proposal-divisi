@@ -46,7 +46,7 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | POST | `/v1/production-costs` | SCM | Biaya produksi per order | `production-cost:{order_code}` |
 | POST | `/v1/payroll-accruals` | HRM | Posting beban gaji per cost center | `payroll-accrual:{payroll_run_id}:{period}` |
 | GET | `/v1/payroll-accruals/{run_id}` | HRM | Cek status accrual | — |
-| GET | `/v1/budgets/{cost_center}/remaining` | HRM | Sisa anggaran per cost center; SCM belum memanggil — keputusan anggaran dibaca dari respons `POST /v1/purchase-orders` | — |
+| GET | `/v1/budgets/{cost_center}/remaining` | HRM, SCM | Sisa anggaran per cost center; SCM memanggilnya sebelum `POST /v1/purchase-orders` | — |
 | POST | `/v1/payments` | internal (maker) | Buat pembayaran vendor/payroll/customer | `payment:{reference_type}:{reference_id}` |
 | POST | `/v1/payments/{payment_id}/approve` | internal (checker) | Setujui pembayaran | `payment-approve:{payment_id}` |
 | POST | `/v1/periods/{period}/close` | internal | Tutup buku setelah tanggal 5 | — (tanpa key) |
@@ -54,7 +54,7 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | GET | `/v1/reports/profit-loss` | internal | Laba rugi dari jurnal | — |
 | GET | `/v1/reports/balance-sheet` | internal | Neraca dari jurnal | — |
 | GET | `/v1/reports/aging` | CRM | Ringkasan per customer per bucket | — |
-| GET | `/v1/reports/budget` | SCM (belum dipanggil SCM aktual) | Sisa anggaran per cost center | — |
+| GET | `/v1/reports/budget` | SCM | Sisa anggaran per cost center untuk dashboard SCM; akses hanya client `fin-demo` dan `scm-kel8` | — |
 | POST | `/v1/discounts/calculate` | CRM | Hitung persen diskon quotation per item | — |
 | GET | `/v1/journal-entries` | internal | Daftar jurnal dengan filter periode/akun | — |
 | GET | `/v1/journal-entries/{entry_id}` | internal | Detail satu jurnal | — |
@@ -230,7 +230,9 @@ Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_UR
 - **Audit**: semua perubahan saldo/status dicatat; token tidak pernah disimpan di log.
 - **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice; jurnal payroll memakai gross dengan utang PPh 21/BPJS, sedangkan pembayaran net dan remitansi dipisah.
 - **DP**: wajib untuk customer baru atau SO > Rp 50.000.000, sebesar 30% dari total pesanan sebelum PPN; dihitung CRM dan dipotong Keuangan dari total invoice bruto apa adanya.
-- **Item terbuka**: `absent_deduction_minor` belum punya akun jurnal; potongan absen masih ditolak. Cost center SCM belum disamakan: SCM mengirim `PRD-01` ke Keuangan sedangkan HRM memakai `CC-*`.
+- **Pembatalan SO**: CRM dapat membatalkan SO hanya pada tahap aman lewat `POST /v1/sales-orders/{id}/cancel`: status DRAFT/CONFIRMED, belum ada DP, belum dikirim ke SCM, dan belum ada invoice. Kasus ber-DP, ber-invoice, atau sudah produksi ditolak `409`. Refund DP dan koreksi invoice adalah alur Keuangan terpisah dan belum masuk kontrak.
+- **Approval anggaran**: budget tahunan per cost center disetujui manajemen. Reservasi otomatis `APPROVED` hanya bila nominal dalam sisa budget dan tidak melebihi cap per transaksi (material Rp250.000.000 per PO; gaji Rp100.000.000), selain itu `PENDING_APPROVAL` oleh manajer Keuangan. PO tidak boleh dipecah untuk menghindari cap. Pembayaran tetap maker-checker dan three-way match.
+- **Item terbuka**: pembatalan SO tahap lanjut (refund DP dan koreksi invoice setelah terbit); rincian komponen nominal `MaterialBudgetReservation`.
 
 ---
 
@@ -320,7 +322,7 @@ Keuangan menerima dua bentuk:
 
 `run_id`, `payroll_run_id`, dan `batch_code` harus merujuk nilai yang sama bila dikirim bersama. `total_minor` dan `total_net_minor` harus sama bila keduanya dikirim. Baris karyawan diagregasi per `cost_center`; jumlah seluruh baris setelah agregasi harus sama dengan total net, selain itu `422 PAYROLL_TOTAL_MISMATCH` tanpa jurnal.
 
-Per baris, `net_salary_minor` atau `amount_minor` wajib (minimal satu; bila keduanya dikirim nilainya harus sama) dan nilainya harus lebih besar dari `0`. `tax_pph21_minor` dan `bpjs_deduction_minor` opsional dan default `0`. `gross_salary_minor` opsional; bila kosong dihitung `net + PPh 21 + BPJS`. Bila gross tidak sama dengan jumlah itu → `400 PAYROLL_COMPONENT_MISMATCH`; `absent_deduction_minor` belum punya akun jurnal → `400 PAYROLL_DEDUCTION_UNSUPPORTED`. `total_gross_minor` dan `total_deductions_minor`, bila dikirim, harus sama dengan agregat baris; selisih → `400 PAYROLL_GROSS_MISMATCH` atau `400 PAYROLL_DEDUCTION_MISMATCH`.
+Per baris, `net_salary_minor` atau `amount_minor` wajib (minimal satu; bila keduanya dikirim nilainya harus sama) dan nilainya harus lebih besar dari `0`. `tax_pph21_minor`, `bpjs_deduction_minor`, dan `absent_deduction_minor` opsional dan default `0`. `gross_salary_minor` opsional; bila kosong dihitung `net + PPh 21 + BPJS + potongan absen`. Bila gross tidak sama dengan jumlah itu → `400 PAYROLL_COMPONENT_MISMATCH`. Potongan absen (alpha/unpaid absence) mengurangi beban gaji: jurnal `Dr Beban Gaji` sebesar gross setelah potongan absen, bukan pendapatan denda. `total_gross_minor` adalah gross kontraktual termasuk absen, dan `total_deductions_minor` mencakup PPh 21 + BPJS + absen, bila dikirim harus sama dengan agregat baris; selisih → `400 PAYROLL_GROSS_MISMATCH` atau `400 PAYROLL_DEDUCTION_MISMATCH`.
 
 Respons `201`: `run_id`, `status` `POSTED`, `period`, `total_minor` (net), `gross_minor`, `pph21_minor`, `bpjs_minor`, `paid_minor` (`0`), `payment_status` `UNPAID`, `finance_ref` (`FIN-{run_id}`), `journal_entry_id`. Jurnal `Dr Beban Gaji` sebesar gross per cost center, `Cr Utang Gaji` sebesar net, `Cr Utang PPh 21`, dan `Cr Utang BPJS`. `BudgetReservation` gaji untuk cost center+periode dilepas sekali. Key `payroll-accrual:{payroll_run_id}:{period}`.
 
