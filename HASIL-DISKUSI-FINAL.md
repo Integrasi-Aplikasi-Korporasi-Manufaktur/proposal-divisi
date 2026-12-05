@@ -205,12 +205,12 @@ Aturan:
 3. Tagihan dibayar penuh per invoice: `Dr Utang Usaha / Cr Kas`; status dikirim balik ke SCM.
 4. **Pembelian biasa**: biaya produksi per order dari SCM menjadi HPP saat invoice customer diterbitkan, bukan saat invoice vendor dicocokkan: `Dr HPP / Cr Persediaan`.
 5. **Konsinyasi**: GR mencatat stok fisik dengan `ownership=SUPPLIER`, tanpa AP dan tanpa pelepasan anggaran. Saat produksi menarik barang, SCM mengirim `MaterialConsumption`; di titik itu three-way match dijalankan terhadap PO dan konsumsi, utang diakui, anggaran dilepas, dan HPP terbentuk. Ini yang membedakan konsinyasi dari pembelian biasa.
-6. Sisa anggaran dikirim ke SCM untuk prioritas produksi dan blokir pengiriman; angkanya berasal dari `BudgetReservation` dan `MaterialBudgetReservation`, bukan angka tetap.
+6. Sisa anggaran tersedia untuk SCM lewat `GET /v1/budgets/{cost_center}/remaining` dan `GET /v1/reports/budget`, berasal dari `BudgetReservation` dan `MaterialBudgetReservation`, bukan angka tetap. SCM aktual belum memanggil kedua endpoint itu — keputusan anggaran dibaca dari respons `POST /v1/purchase-orders`.
 
 ### 3.4 Alur komplain kualitas dan klaim garansi
 
-1. CRM membuka tiket komplain yang terikat pada satu sales order dan satu lot. Kategori kualitas diteruskan ke SCM lewat `POST /quality-complaints` beserta `lot_no`.
-2. SCM menyelidiki dan mengembalikan salah satu keputusan: `DITOLAK`, `PENGGANTIAN`, atau `POTONGAN_HARGA`. Status callback: `DIPROSES` → `PENGGANTIAN_DIKIRIM` → `SELESAI`.
+1. CRM membuka tiket komplain yang terikat pada satu sales order dan satu lot. Kategori kualitas diteruskan ke SCM lewat `POST /v1/scm/quality-complaints` beserta `lot_no`.
+2. SCM menyelidiki dan mengembalikan salah satu keputusan: `DITOLAK`, `PENGGANTIAN`, atau `POTONGAN_HARGA`. Status dikirim balik ke CRM lewat `PATCH /v1/crm/complaints/{id}/status` dengan nama status SCM `RECEIVED` → `INVESTIGATING` → `RESOLVED` (CRM memetakannya ke status internalnya).
 3. Untuk `POTONGAN_HARGA` atau barang cacat yang tidak diganti, CRM mengirim `CreditNote`: `Dr Retur Penjualan / Cr Piutang`, PPN keluar disesuaikan. Piutang berkurang; tidak ada refund tunai.
 4. Jika lot cacat berasal dari bahan supplier, Keuangan menerbitkan `VendorDebitNote`: `Dr Utang Usaha / Cr Beban Perbaikan`, dikirim ke SCM sebagai klaim balik.
 5. Jika barang cacat kembali ke gudang, SCM mengirim GR retur dan Keuangan mengoreksi HPP: `Dr Persediaan / Cr HPP`.

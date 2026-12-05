@@ -106,7 +106,7 @@ Aturan: key sama + payload sama → response lama; key sama + payload beda → `
 |---|---|---|---|
 | POST | `/oauth/token` | semua mitra | Tukar kredensial demo menjadi token |
 | POST | `/v1/budget-reservations` | HRM | Reservasi komitmen gaji per cost center dan periode |
-| POST | `/v1/material-budget-reservations` | SCM | Reservasi anggaran bahan saat PO dibuat |
+| POST | `/v1/material-budget-reservations` | SCM | Reservasi anggaran bahan saat PO dibuat; SCM aktual tidak memanggil endpoint ini terpisah — reservasi terjadi lewat `POST /v1/purchase-orders` |
 | POST | `/v1/credit-checks` | CRM | Hitung exposure terhadap limit |
 | POST | `/v1/customer-advances` | CRM | Catat DP sebagai liabilitas |
 | POST | `/v1/invoices` | CRM | Terbitkan invoice saat `SHIPPED` |
@@ -114,18 +114,18 @@ Aturan: key sama + payload sama → response lama; key sama + payload beda → `
 | POST | `/v1/purchase-orders` | SCM | Kirim PO untuk three-way match |
 | POST | `/v1/goods-receipts` | SCM | Kirim GR, harga, lot, kepemilikan |
 | POST | `/v1/vendor-bills` | SCM | Ajukan tagihan supplier |
-| POST | `/v1/material-consumptions` | SCM | Titik utang dan HPP konsinyasi |
+| POST | `/v1/material-consumptions` | SCM (konsinyasi) | Titik utang dan HPP konsinyasi; tidak dipakai SCM aktual (pembelian putus, `ownership: BUYER`) |
 | POST | `/v1/production-costs` | SCM | Biaya produksi per order |
 | POST | `/v1/payroll-accruals` | HRM | Posting beban gaji dan utang gaji |
 | GET | `/v1/payroll-accruals/{run_id}` | HRM | Cek status accrual |
-| GET | `/v1/budgets/{cost_center}/remaining` | HRM, SCM | Sisa anggaran |
+| GET | `/v1/budgets/{cost_center}/remaining` | HRM | Sisa anggaran; SCM belum memanggil — keputusan anggaran dibaca dari respons `POST /v1/purchase-orders` |
 | POST | `/v1/payments` | internal (maker) | Buat pembayaran |
 | POST | `/v1/payments/{id}/approve` | internal (checker) | Setujui pembayaran |
 | POST | `/v1/periods/{period}/close` | internal | Tutup buku periode |
 | GET | `/v1/reports/profit-loss` | internal | Laba rugi |
 | GET | `/v1/reports/balance-sheet` | internal | Neraca |
 | GET | `/v1/reports/aging` | CRM | Aging per customer per bucket |
-| GET | `/v1/reports/budget` | HRM, SCM | Sisa anggaran per cost center |
+| GET | `/v1/reports/budget` | SCM (belum dipanggil SCM aktual) | Sisa anggaran per cost center |
 
 ### 2.2 Dipanggil Keuangan ke mitra (final)
 
@@ -137,26 +137,28 @@ Aturan: key sama + payload sama → response lama; key sama + payload beda → `
 | SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Kirim status pelunasan tagihan |
 | SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Kirim VendorDebitNote |
 
-`PATCH /sales-orders/{id}/status` tanpa `/v1` adalah path kanonik milik CRM yang sudah dikunci di tiga dokumen (proposal CRM, `HASIL-DISKUSI-FINAL`, `API-CONTRACT`) dan di diagram. Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/complaints/{id}/status` didokumentasikan di §2.2a untuk kompatibilitas; klien baru memakai path tanpa `/v1`.
+`PATCH /sales-orders/{id}/status` tanpa `/v1` adalah path kanonik milik CRM yang sudah dikunci di tiga dokumen (proposal CRM, `HASIL-DISKUSI-FINAL`, `API-CONTRACT`) dan di diagram. Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/crm/complaints/{id}/status` didokumentasikan di §2.2a; SCM memakai alias `/v1/crm/...`. Path CRM→SCM memakai prefix `/v1/scm`.
 
 ### 2.2a Path mitra yang final
 
 | Pemilik | Method | Path | Pemanggil | Fungsi |
 |---|---|---|---|---|
-| SCM | POST | `/production-requests` | CRM | Permintaan produksi; payload masih **usulan** |
-| SCM | GET | `/production-requests/{id}` | CRM | Baca status produksi |
-| SCM | POST | `/quality-complaints` | CRM | Komplain kualitas beserta `lot_no` |
-| SCM | GET | `/quality-complaints/{id}` | CRM | Baca status penanganan komplain |
-| CRM | PATCH | `/complaints/{id}/status` | SCM | Callback status komplain kualitas |
-| CRM | PATCH | `/sales-orders/{id}/status` | SCM, Keuangan | Ubah status pesanan; alias `/v1/sales-orders/{id}/status` dan `/v1/crm/orders/{id}/status` |
-| CRM | PATCH | `/v1/complaints/{id}/status` | SCM | Alias ber-prefix `/v1` dari `/complaints/{id}/status` |
+| SCM | GET | `/v1/scm/products`, `/v1/scm/products/{id}` | CRM | Produk, harga, stok produk jadi |
+| SCM | POST | `/v1/scm/production-requests` | CRM | Permintaan produksi per sales order; payload `{order_id, requested_date, items: [{product_id, quantity}]}` |
+| SCM | GET | `/v1/scm/production-requests/{id}` | CRM | Baca status produksi (`MATERIAL_SHORTAGE`/`MATERIAL_READY`/`PRODUCED`/`SHIPPED`) |
+| SCM | POST | `/v1/scm/quality-complaints` | CRM | Komplain kualitas beserta `lot_no`; payload `{complaint_id, order_id, lot_no, description, priority}` |
+| SCM | GET | `/v1/scm/quality-complaints/{id}` | CRM | Baca status penanganan komplain (`RECEIVED`/`INVESTIGATING`/`RESOLVED`) |
+| SCM | POST | `/oauth/token` | HRM | Token Bearer HRM (`hrm_kel12`) untuk membaca lembur |
+| SCM | GET | `/v1/operasional/lembur?periode=YYYY-MM` | HRM | Rekap lembur per karyawan `{periode, items: [{periode, kode_karyawan, total_jam_lembur, catatan}]}`; hanya partner HRM |
+| CRM | PATCH | `/v1/crm/complaints/{id}/status` | SCM | Callback status komplain kualitas dari SCM (`{status, note, decision}`) |
+| CRM | PATCH | `/sales-orders/{id}/status` | SCM, Keuangan | Ubah status pesanan; alias `/v1/sales-orders/{id}/status` dan `/v1/crm/orders/{id}/status` (SCM memakai alias `/v1/crm/orders/{id}/status`) |
 | CRM | GET | `/v1/sales/komisi?periode=YYYY-MM` | HRM | Komisi sales untuk payroll |
 | HRM | GET | `/api/v1/external/employees` | CRM, SCM | Daftar karyawan; query `role`, `status`, `k3_valid` |
 | HRM | GET | `/api/v1/external/employees/{employee_code}` | CRM, SCM | Profil karyawan dan status K3 |
 | HRM | POST | `/api/v1/external/manpower-requests` | CRM, SCM | Ajukan permintaan tenaga kerja |
 | HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan |
 
-Path tanpa `/v1` milik mitra. Alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status`, dan `/v1/complaints/{id}/status` dipertahankan untuk kompatibilitas; klien baru memakai path tanpa `/v1`.
+Path SCM untuk CRM memakai prefix `/v1/scm`. SCM mengirim status pesanan lewat `PATCH /v1/crm/orders/{id}/status` (`{order_id, status[, shipped_qty, shipped_at, shipment_no]}`) dan status komplain lewat `PATCH /v1/crm/complaints/{id}/status`. SCM tidak menegakkan header `Idempotency-Key` pada `production-requests`/`quality-complaints` — dedupe berdasarkan `order_id`/`complaint_id` di body.
 
 ### 2.3 Dilayani mitra (usulan, perlu konfirmasi pemilik)
 
@@ -164,11 +166,9 @@ Path tanpa `/v1` milik mitra. Alias `/v1/sales-orders/{id}/status`, `/v1/crm/ord
 |---|---|---|---|---|
 | CRM | GET | `/customers/{id}` | Keuangan | Data customer dan `credit_limit_minor` |
 | CRM | GET | `/sales-orders/{id}` | Keuangan | Detail sales order dan termin |
-| SCM | GET | `/products`, `/products/{id}` | CRM | Produk, harga, stok |
-| SCM | GET | `/v1/operasional/lembur?periode=YYYY-MM` | HRM | Data lembur shift; repo SCM belum ada |
 | CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | HRM | **Masa depan**: ubah status permintaan tenaga kerja |
 
-Lima baris di tabel ini belum final. Statusnya **usulan**; pemilik path harus mengonfirmasi sebelum implementasi. Jangan menganggapnya final hanya karena tercantum di sini.
+Tiga baris di tabel ini belum final. Statusnya **usulan**; pemilik path harus mengonfirmasi sebelum implementasi. Jangan menganggapnya final hanya karena tercantum di sini.
 
 ---
 
@@ -187,12 +187,12 @@ Bagian yang berubah: Subbab 1.1, 2.1, 2.3, 2.5, 2.6, dan 3.1.
 | C5 | Credit note | tidak ada | Keputusan SCM `POTONGAN_HARGA` → `POST /v1/credit-notes` dengan key `credit-note:{complaint_id}`; tidak ada refund tunai |
 | C6 | Status pesanan | Draft/Confirmed/Diproduksi/Siap Kirim/Dikirim/Selesai | Tambahkan pemetaan ke `OrderStatus`: `DRAFT`, `CONFIRMED`, `IN_PRODUCTION`, `READY_TO_SHIP`, `SHIPPED`, `COMPLETED`; `COMPLETED` hanya oleh Keuangan |
 | C7 | Callback pembayaran | "Keuangan memperbarui status pesanan menjadi Selesai" | Keuangan mengirim `PaymentStatus` ke `POST /api/v1/external/invoices/{invoice_no}/payment-callback` **dan** `PATCH /sales-orders/{id}/status` untuk `COMPLETED` |
-| C8 | Komplain kualitas | kirim `complaint_id` + `order_id` | kirim juga `lot_no`; keputusan SCM `DITOLAK`/`PENGGANTIAN`/`POTONGAN_HARGA`; callback `PATCH /complaints/{id}/status` |
+| C8 | Komplain kualitas | kirim `complaint_id` + `order_id` | kirim juga `lot_no`; keputusan SCM `DITOLAK`/`PENGGANTIAN`/`POTONGAN_HARGA`; callback `PATCH /v1/crm/complaints/{id}/status` |
 | C9 | Aging | disebut tanpa endpoint | `GET /v1/reports/aging`; bucket `0–30`, `31–60`, `61–90`, `>90` dari jatuh tempo |
 | C10 | Idempotency | hanya `sync_status` | tambahkan header `Idempotency-Key` pada semua mutasi uang dan antrean retry dengan key asli |
 | C11 | Database | 9 tabel, `invoice_id` sebagai referensi | tambahkan tabel referensi `credit_checks`, `customer_advances`, `credit_notes`; jangan menyimpan invoice/payment sebagai tabel CRM |
 | C12 | Pembatalan SO | masih pertanyaan terbuka | tetap terbuka; jangan diklaim final |
-| C13 | Kalimat "endpoint masih usulan" | "Nama endpoint pada Tabel 2.2 masih bersifat usulan awal" | Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final; `/production-requests`, `/quality-complaints`, dan `/complaints/{id}/status` sudah final di §2.2a; path SCM dan HRM lain tetap usulan |
+| C13 | Kalimat "endpoint masih usulan" | "Nama endpoint pada Tabel 2.2 masih bersifat usulan awal" | Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final; `/v1/scm/production-requests`, `/v1/scm/quality-complaints`, `/v1/crm/complaints/{id}/status`, `/v1/scm/products`, dan `/v1/operasional/lembur` sudah final dan diimplementasikan di §2.2a; path SCM dan HRM lain tetap usulan |
 
 Teks sisipan untuk Subbab 2.6:
 
@@ -251,16 +251,16 @@ Bagian yang berubah: Subbab 1.3, 2.2, 2.3, 3.2, dan 3.3.
 
 | No | Topik | Teks Google Doc | Teks pengganti |
 |---|---|---|---|
-| S1 | Reservasi anggaran bahan | tidak ada | `POST /v1/material-budget-reservations` saat PO; key `material-budget:{po_code}`; batas otomatis Rp 250.000.000 per PO |
+| S1 | Reservasi anggaran bahan | tidak ada | Reservasi anggaran terjadi lewat `POST /v1/purchase-orders` (key `purchase-order:{po_code}`, reservasi `material-budget:{po_code}`); endpoint `POST /v1/material-budget-reservations` tetap tersedia di Keuangan tetapi SCM aktual tidak memanggilnya terpisah; batas otomatis Rp 250.000.000 per PO |
 | S2 | Goods receipt | "harga bahan" | `POST /v1/goods-receipts` membawa `lot_no`, kuantitas, harga, dan `ownership`; tanpa penerimaan sebagian |
 | S3 | Three-way match | eksak kuantitas dan harga | pertahankan; tambahkan aturan kuantitas ditagih = kuantitas diterima dan tidak melebihi kuantitas pesanan |
 | S4 | Pelepasan anggaran | tidak ada | `MaterialBudgetReservation` dilepas saat vendor bill diposting, bukan saat GR |
-| S5 | Konsinyasi | tidak ada | GR mencatat stok fisik `ownership=SUPPLIER`; tanpa AP dan tanpa pelepasan anggaran; AP/HPP saat `POST /v1/material-consumptions` |
+| S5 | Konsinyasi | tidak ada | GR mencatat stok fisik `ownership=SUPPLIER`; tanpa AP dan tanpa pelepasan anggaran; AP/HPP saat `POST /v1/material-consumptions` (aturan umum konsinyasi; SCM aktual memakai pembelian putus `ownership=BUYER` sehingga tidak mengirim konsumsi) |
 | S6 | HPP | "saat biaya produksi dipakai" | pembelian biasa: HPP saat invoice customer diterbitkan; konsinyasi: HPP saat konsumsi |
 | S7 | Vendor debit note | tidak ada | terima `VendorDebitNote` dari Keuangan untuk lot cacat; klaim balik ke supplier |
 | S8 | Lot | tidak ada | `lot_no` menghubungkan GR, produksi, invoice, dan klaim garansi |
 | S9 | Database | `purchase_orders`, `goods_receipts`, `material_prices`, `production_costs`, `manpower_requests`, `overtime_logs` | tambahkan `stock_lots`, `material_consumptions`, `material_budget_reservations`, `vendor_debit_notes`, `purchase_order_items`, `goods_receipt_items` |
-| S10 | Endpoint | "tidak menentukan path konkret" | cantumkan path final di atas; `/production-requests` dan `/quality-complaints` sudah final di §2.2a; path milik SCM lain (`/products`) tetap usulan |
+| S10 | Endpoint | "tidak menentukan path konkret" | cantumkan path final di atas; `/v1/scm/production-requests`, `/v1/scm/quality-complaints`, `/v1/scm/products`, dan `/v1/operasional/lembur` sudah final dan diimplementasikan di §2.2a |
 
 Teks sisipan untuk Subbab 2.3 C:
 
@@ -280,9 +280,9 @@ flowchart TD
     C -->|ya| E[SO CONFIRMED]
     E --> F{SO &gt; Rp 50 jt<br/>atau customer baru?}
     F -->|ya| G[CRM: POST /v1/customer-advances]
-    F -->|tidak| H[CRM: POST /production-requests ke SCM]
+    F -->|tidak| H[CRM: POST /v1/scm/production-requests ke SCM]
     G --> H
-    H --> I[SCM: PO + POST /v1/material-budget-reservations]
+    H --> I[SCM: PO + POST /v1/purchase-orders (reservasi anggaran)]
     I --> J[SCM: GR + lot + POST /v1/goods-receipts]
     J --> K[SCM: POST /v1/vendor-bills<br/>match eksak, anggaran dilepas]
     K --> L[SCM produksi → SHIPPED]
@@ -348,11 +348,10 @@ Langkah yang tidak boleh dibalik:
 
 | Item | Alasan | Pemilik keputusan |
 |---|---|---|
-| Bentuk `production-requests` per order atau per item | Path sudah final di §2.2a; bentuk payload belum ada kesepakatan di `HASIL-DISKUSI-FINAL` | CRM + SCM |
 | Status pembatalan sales order | Masih pertanyaan terbuka di proposal CRM | CRM + Keuangan |
 | Format `payroll_run_id` dan `period` | Disebut belum disinkron di `AGENTS.md` | HRM + Keuangan |
-| Nominal `MaterialBudgetReservation` | Batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
+| Nominal `MaterialBudgetReservation` | SCM aktual memakai total PO lewat `POST /v1/purchase-orders`; batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
 | Persentase DP | Contoh memakai 30%, aturan hanya menyebut wajib | CRM + Keuangan |
-| Path dan payload `GET /v1/operasional/lembur` | Repo SCM belum ada; HRM masih memakai mock | SCM + HRM |
+| Cost center SCM | SCM mengirim `PRD-01` ke Keuangan sedangkan HRM memakai `CC-*`; belum disamakan | SCM + Keuangan + HRM |
 
 Item di tabel ini **tidak boleh** ditulis sebagai keputusan final di proposal mana pun. Tandai sebagai usulan.

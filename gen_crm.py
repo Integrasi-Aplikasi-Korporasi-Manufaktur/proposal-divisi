@@ -215,9 +215,9 @@ CHAPTER_2 = (
             "body",
             "Tiket komplain terikat pada satu *sales order* dan satu `lot_no`, dengan kategori, "
             "prioritas, dan status. Komplain kualitas diteruskan ke SCM melalui "
-            "`POST /quality-complaints`. SCM mengembalikan keputusan `DITOLAK`, "
-            "`PENGGANTIAN`, atau `POTONGAN_HARGA` serta status `DIPROSES → PENGGANTIAN_DIKIRIM "
-            "→ SELESAI` melalui `PATCH /complaints/{id}/status`.",
+            "`POST /v1/scm/quality-complaints`. SCM mengembalikan keputusan `DITOLAK`, "
+            "`PENGGANTIAN`, atau `POTONGAN_HARGA` serta status `RECEIVED → INVESTIGATING "
+            "→ RESOLVED` melalui `PATCH /v1/crm/complaints/{id}/status`.",
         ),
         (
             "body",
