@@ -349,9 +349,7 @@ Langkah yang tidak boleh dibalik:
 | Item | Alasan | Pemilik keputusan |
 |---|---|---|
 | Status pembatalan sales order | Masih pertanyaan terbuka di proposal CRM | CRM + Keuangan |
-| Format `payroll_run_id` dan `period` | Disebut belum disinkron di `AGENTS.md` | HRM + Keuangan |
 | Nominal `MaterialBudgetReservation` | SCM aktual memakai total PO lewat `POST /v1/purchase-orders`; batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
-| Persentase DP | Contoh memakai 30%, aturan hanya menyebut wajib | CRM + Keuangan |
 | Cost center SCM | SCM mengirim `PRD-01` ke Keuangan sedangkan HRM memakai `CC-*`; belum disamakan | SCM + Keuangan + HRM |
 
 Item di tabel ini **tidak boleh** ditulis sebagai keputusan final di proposal mana pun. Tandai sebagai usulan.

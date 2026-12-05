@@ -229,7 +229,8 @@ Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_UR
   `PARTIALLY_PAID` adalah status internal, bukan nilai callback; invoice memakai `PARTIAL`. `FAILED` dibaca dari data pembayaran, bukan status entitas. Callback payroll ke HRM menerima `REJECTED` sebagai alias `FAILED`; Keuangan hanya mengirim `UNPAID`/`PAID`. Rincian pemetaan juga ada di `HASIL-DISKUSI-FINAL.md` bagian 4.
 - **Audit**: semua perubahan saldo/status dicatat; token tidak pernah disimpan di log.
 - **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice; jurnal payroll memakai gross dengan utang PPh 21/BPJS, sedangkan pembayaran net dan remitansi dipisah.
-- **Item terbuka**: `absent_deduction_minor` belum punya akun jurnal; potongan absen masih ditolak. DP 30% sebelum PPN tetap dihitung CRM; Keuangan memotong nominal DP apa adanya dari total invoice bruto. Cost center SCM belum disamakan: SCM mengirim `PRD-01` ke Keuangan sedangkan HRM memakai `CC-*`.
+- **DP**: wajib untuk customer baru atau SO > Rp 50.000.000, sebesar 30% dari total pesanan sebelum PPN; dihitung CRM dan dipotong Keuangan dari total invoice bruto apa adanya.
+- **Item terbuka**: `absent_deduction_minor` belum punya akun jurnal; potongan absen masih ditolak. Cost center SCM belum disamakan: SCM mengirim `PRD-01` ke Keuangan sedangkan HRM memakai `CC-*`.
 
 ---
 

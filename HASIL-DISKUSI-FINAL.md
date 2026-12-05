@@ -183,7 +183,7 @@ flowchart TD
 Aturan:
 
 1. Limit dicek dua kali. Pertama saat konfirmasi SO dengan `exposure = invoice belum lunas + nilai SO baru`. Kedua sebelum invoice diterbitkan; jika exposure berubah karena invoice lain, invoice ditahan `422 CREDIT_LIMIT_EXCEEDED`.
-2. DP untuk customer baru atau SO > Rp 50.000.000 wajib sebelum produksi. DP diterima → `Dr Kas / Cr CustomerAdvance`. Saat invoice: `Dr Piutang / Cr Pendapatan + Cr PPN Keluar`, lalu `Dr CustomerAdvance / Cr Piutang` sejumlah DP yang dipakai.
+2. DP untuk customer baru atau SO > Rp 50.000.000 wajib sebelum produksi, sebesar 30% dari total pesanan sebelum PPN. DP diterima → `Dr Kas / Cr CustomerAdvance`. Saat invoice: `Dr Piutang / Cr Pendapatan + Cr PPN Keluar`, lalu `Dr CustomerAdvance / Cr Piutang` sejumlah DP yang dipakai.
 3. Invoice hanya satu per sales order. Jatuh tempo = tanggal invoice + termin; default 30 hari. PPN 11%.
 4. Pembayaran sebagian mengurangi invoice terutama berdasarkan jatuh tempo. Status invoice `ISSUED` → `PARTIALLY_PAID` → `PAID`; `OVERDUE` dihitung saat dibaca. Bucket `0–30`, `31–60`, `61–90`, `>90` dihitung dari jatuh tempo.
 5. `SO COMPLETED` hanya ditetapkan Keuangan lewat callback `PAID`. Modul lain yang mengirim perubahan ini ditolak.
