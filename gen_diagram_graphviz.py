@@ -752,11 +752,13 @@ def peta_api() -> graphviz.Digraph:
             ("3", "CRM", "POST /v1/credit-checks · /v1/customer-advances\n"
                          "POST /v1/invoices · /v1/credit-notes\nGET /v1/reports/aging"),
             ("4", "SCM", "POST /v1/purchase-orders · /v1/goods-receipts\n"
-                         "POST /v1/vendor-bills · /v1/material-consumptions\n"
-                         "POST /v1/material-budget-reservations · /v1/production-costs"),
+                         "POST /v1/vendor-bills · /v1/vendor-debit-notes\n"
+                         "POST /v1/production-costs · /v1/material-consumptions\n"
+                         "POST /v1/material-budget-reservations (via PO)\n"
+                         "GET /v1/budgets/{cost_center}/remaining · /v1/reports/budget"),
             ("5", "Internal", "POST /v1/payments · /v1/payments/{id}/approve\n"
                               "POST /v1/periods/{period}/close\n"
-                              "GET /v1/reports/profit-loss · /v1/reports/balance-sheet · /v1/reports/budget"),
+                              "GET /v1/reports/profit-loss · /v1/reports/balance-sheet"),
             ("6", "Callback ke HRM", "POST /api/v1/external/payroll/{batch_code}/payment-callback"),
             ("7", "Callback ke CRM", "PATCH /sales-orders/{id}/status\n"
                                      "POST /api/v1/external/invoices/{invoice_no}/payment-callback"),
@@ -806,7 +808,7 @@ def anggaran_konsinyasi() -> graphviz.Digraph:
         g, "alur", "Anggaran Bahan dan Konsinyasi",
         "Kapan anggaran dilepas dan kapan utang diakui",
         [
-            ("1", "SCM: buat PO\nPOST /v1/material-budget-reservations",
+            ("1", "SCM: buat PO\nPOST /v1/purchase-orders",
              "MaterialBudgetReservation 18.000.000\nbatas auto 250.000.000"),
             ("2", "HRM: BudgetReservation gaji\n13.000.000 · WH-01",
              "GET /v1/budgets/{cost_center}/remaining\nsisa anggaran → SCM & HRM"),

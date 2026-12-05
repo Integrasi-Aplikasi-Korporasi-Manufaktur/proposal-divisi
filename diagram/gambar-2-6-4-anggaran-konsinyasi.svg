@@ -36,7 +36,7 @@
 <polygon fill="#fef3c7" stroke="none" points="29.25,-263.5 29.25,-310.5 296,-310.5 296,-263.5 29.25,-263.5"/>
 <polygon fill="none" stroke="#94a3b8" points="29.25,-263.5 29.25,-310.5 296,-310.5 296,-263.5 29.25,-263.5"/>
 <text xml:space="preserve" text-anchor="start" x="33.25" y="-293.2" font-family="Noto Sans" font-size="14.00" fill="#6b3a05">SCM: buat PO</text>
-<text xml:space="preserve" text-anchor="start" x="33.25" y="-273.7" font-family="Noto Sans" font-size="14.00" fill="#6b3a05">POST /v1/material&#45;budget&#45;reservations</text>
+<text xml:space="preserve" text-anchor="start" x="33.25" y="-273.7" font-family="Noto Sans" font-size="14.00" fill="#6b3a05">POST /v1/purchase&#45;orders</text>
 <polygon fill="#ffffff" stroke="none" points="296,-263.5 296,-310.5 316,-310.5 316,-263.5 296,-263.5"/>
 <polygon fill="none" stroke="#94a3b8" points="296,-263.5 296,-310.5 316,-310.5 316,-263.5 296,-263.5"/>
 <text xml:space="preserve" text-anchor="start" x="300" y="-282.32" font-family="Noto Sans" font-size="14.00">→</text>
