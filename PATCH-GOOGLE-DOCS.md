@@ -27,13 +27,13 @@ Ganti seluruh Tabel 2.2 dengan:
 | CRM | Data pelanggan | GET | `/customers/{id}` |
 | CRM | Daftar dan detail pesanan | GET | `/sales-orders`, `/sales-orders/{id}` |
 | CRM | Ubah status pesanan | PATCH | `/sales-orders/{id}/status` |
-| CRM | Ubah status komplain kualitas | PATCH | `/complaints/{id}/status` |
+| CRM | Ubah status komplain kualitas | PATCH | `/v1/crm/complaints/{id}/status` |
 | CRM | Data komisi sales | GET | `/v1/sales/komisi?periode=YYYY-MM` |
-| SCM | Produk, harga, dan stok | GET | `/products`, `/products/{id}` |
-| SCM | Permintaan produksi | POST | `/production-requests` |
-| SCM | Status produksi | GET | `/production-requests/{id}` |
-| SCM | Komplain kualitas produk | POST | `/quality-complaints` |
-| SCM | Status komplain kualitas | GET | `/quality-complaints/{id}` |
+| SCM | Produk, harga, dan stok | GET | `/v1/scm/products`, `/v1/scm/products/{id}` |
+| SCM | Permintaan produksi | POST | `/v1/scm/production-requests` |
+| SCM | Status produksi | GET | `/v1/scm/production-requests/{id}` |
+| SCM | Komplain kualitas produk | POST | `/v1/scm/quality-complaints` |
+| SCM | Status komplain kualitas | GET | `/v1/scm/quality-complaints/{id}` |
 | Keuangan | Cek limit kredit | POST | `/v1/credit-checks` |
 | Keuangan | DP customer | POST | `/v1/customer-advances` |
 | Keuangan | Pembuatan invoice | POST | `/v1/invoices` |
@@ -43,11 +43,11 @@ Ganti seluruh Tabel 2.2 dengan:
 | HRM | Ajukan permintaan tenaga kerja | POST | `/api/v1/external/manpower-requests` |
 | HRM | Baca status permintaan tenaga kerja | GET | `/api/v1/external/manpower-requests` |
 
-Catatan: path Keuangan sudah final. Path eksternal HRM (`/api/v1/external/...`), `/v1/sales/komisi`, `GET /production-requests/{id}`, `GET /quality-complaints/{id}`, `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` sudah final. Path CRM dan SCM lainnya tetap usulan pemilik masing-masing.
+Catatan: path Keuangan sudah final. Path eksternal HRM (`/api/v1/external/...`), `/v1/sales/komisi`, path SCM `/v1/scm/products`, `POST /v1/scm/production-requests`, `GET /v1/scm/production-requests/{id}`, `POST /v1/scm/quality-complaints`, `GET /v1/scm/quality-complaints/{id}`, `GET /v1/operasional/lembur`, dan `PATCH /v1/crm/complaints/{id}/status` sudah final. Path CRM lainnya tetap usulan pemilik masing-masing.
 
 **GANTI** (C13) kalimat “Nama endpoint pada Tabel 2.2 masih bersifat usulan awal” dengan:
 
-> Nama endpoint pada Tabel 2.2 terdiri atas path final dan path usulan. Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final. Path eksternal HRM (`/api/v1/external/employees`, `/api/v1/external/manpower-requests`), `/v1/sales/komisi`, `GET /production-requests/{id}`, `GET /quality-complaints/{id}`, `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` juga sudah final. Path CRM dan SCM lainnya tetap usulan pemilik masing-masing.
+> Nama endpoint pada Tabel 2.2 terdiri atas path final dan path usulan. Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final. Path eksternal HRM (`/api/v1/external/employees`, `/api/v1/external/manpower-requests`), `/v1/sales/komisi`, path SCM (`/v1/scm/products`, `POST /v1/scm/production-requests`, `GET /v1/scm/production-requests/{id}`, `POST /v1/scm/quality-complaints`, `GET /v1/scm/quality-complaints/{id}`, `GET /v1/operasional/lembur`), dan `PATCH /v1/crm/complaints/{id}/status` juga sudah final. Path CRM lainnya tetap usulan pemilik masing-masing.
 
 ### CRM-B · Subbab 2.3 paragraf penagihan — MANUAL
 
@@ -65,7 +65,7 @@ Catatan: path Keuangan sudah final. Path eksternal HRM (`/api/v1/external/...`),
 >
 > 2) **Cek kredit dan DP:** Saat konfirmasi sales order, CRM mengirim `credit_limit_minor`, nilai SO, dan termin ke `POST /v1/credit-checks`. Untuk customer baru atau nilai SO di atas Rp 50.000.000, CRM meminta DP melalui `POST /v1/customer-advances` dengan key `customer-advance:{sales_order_id}`. DP dipotong saat invoice.
 >
-> 3) **Komplain kualitas dan credit note:** CRM mengirim `POST /quality-complaints` beserta `lot_no` dan `order_id`. SCM mengembalikan keputusan `DITOLAK`, `PENGGANTIAN`, atau `POTONGAN_HARGA` serta status `DIPROSES → PENGGANTIAN_DIKIRIM → SELESAI` melalui `PATCH /complaints/{id}/status`. Keputusan `POTONGAN_HARGA` memicu `POST /v1/credit-notes` dengan key `credit-note:{complaint_id}`.
+> 3) **Komplain kualitas dan credit note:** CRM mengirim `POST /v1/scm/quality-complaints` beserta `lot_no` dan `order_id`. SCM mengembalikan keputusan `DITOLAK`, `PENGGANTIAN`, atau `POTONGAN_HARGA` serta status `RECEIVED → INVESTIGATING → RESOLVED` melalui `PATCH /v1/crm/complaints/{id}/status`. Keputusan `POTONGAN_HARGA` memicu `POST /v1/credit-notes` dengan key `credit-note:{complaint_id}`.
 
 ### CRM-D · Subbab 2.5 Rancangan Database — MANUAL
 
@@ -91,11 +91,11 @@ Catatan: path Keuangan sudah final. Path eksternal HRM (`/api/v1/external/...`),
 >
 > 3) **Cek kredit dan termin — selesai:** CRM mengirim `credit_limit_minor` dan termin; Keuangan menghitung exposure. Aging diterima lewat `GET /v1/reports/aging`.
 >
-> 4) **Bentuk permintaan produksi — terbuka:** apakah satu permintaan per pesanan atau per item.
+> 4) **Bentuk permintaan produksi — selesai:** satu permintaan per sales order dengan daftar `items` (`{order_id, requested_date, items: [{product_id, quantity}]}`).
 >
 > 5) **Status pembatalan pesanan — terbuka:** perlu tidaknya status `CANCELLED` dan modul yang berwenang.
 >
-> 6) **Alur balik komplain kualitas — selesai:** keputusan `DITOLAK`/`PENGGANTIAN`/`POTONGAN_HARGA`; callback `PATCH /complaints/{id}/status`.
+> 6) **Alur balik komplain kualitas — selesai:** keputusan `DITOLAK`/`PENGGANTIAN`/`POTONGAN_HARGA`; callback `PATCH /v1/crm/complaints/{id}/status`.
 >
 > 7) **Ruang lingkup HRM — selesai:** CRM mengambil daftar sales dan mengirim komisi; HRM memakai komisi pada payroll.
 >
@@ -436,7 +436,7 @@ Jalankan `findAndReplaceInDoc` mode `dryRun` sebelum menerapkan baris-baris ini;
 
 | Tab | Bagian | Ganti | Menjadi |
 |---|---|---|---|
-| CRM | Kalimat usulan endpoint (C13) | `Nama endpoint pada Tabel 2.2 masih bersifat usulan awal` | Path Keuangan sudah final; `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` juga final; path CRM, SCM, dan HRM lain tetap usulan |
+| CRM | Kalimat usulan endpoint (C13) | `Nama endpoint pada Tabel 2.2 masih bersifat usulan awal` | Path Keuangan sudah final; `POST /v1/scm/production-requests`, `POST /v1/scm/quality-complaints`, `PATCH /v1/crm/complaints/{id}/status`, `/v1/scm/products`, dan `GET /v1/operasional/lembur` juga final; path CRM lain tetap usulan |
 | Keuangan | Tabel 2.4 | empat baris callback | lima baris callback; baris kelima `SCM / POST / /api/v1/external/vendor-debit-notes/{debit_note_no} / Kirim VendorDebitNote hasil komplain kualitas` |
 | Keuangan | Subbab 2.4.3 | `mengubah status menjadi PARTIALLY_PAID` | `mengubah status internal menjadi PARTIALLY_PAID`; callback memakai `PARTIAL`; `FAILED` dibaca dari data pembayaran |
 | Keuangan | Subbab 2.7 | `VendorDebitNote` tanpa path callback | callback, payload `lot_no`/`supplier_code`/`amount_minor`/`currency`, dan key `vendor-debit-note:{complaint_id}` |
@@ -454,7 +454,7 @@ Jalankan `findAndReplaceInDoc` mode `dryRun` sebelum menerapkan baris-baris ini;
 
 ### Checklist 2026-11-24 (belum diterapkan ke Google Doc)
 
-- [ ] C13: kalimat "endpoint masih usulan" diganti dengan teks yang mengecualikan `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` (CRM).
+- [ ] C13: kalimat "endpoint masih usulan" diganti dengan teks yang mengecualikan `POST /v1/scm/production-requests`, `POST /v1/scm/quality-complaints`, `PATCH /v1/crm/complaints/{id}/status`, `/v1/scm/products`, dan `GET /v1/operasional/lembur` (CRM).
 - [ ] K-B: baris kelima callback VDN `SCM | POST | /api/v1/external/vendor-debit-notes/{debit_note_no} | Kirim VendorDebitNote hasil komplain kualitas` (Keuangan).
 - [ ] K-I: status internal `PARTIALLY_PAID` dipisahkan dari nilai boundary `PARTIAL`; `FAILED` dibaca dari data pembayaran (Keuangan).
 - [ ] Subbab 2.7: callback VDN memuat path, payload `lot_no`/`supplier_code`/`amount_minor`/`currency`, dan key `vendor-debit-note:{complaint_id}` (Keuangan).

@@ -21,23 +21,24 @@ Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penand
 | Purchase order | `POST /v1/purchase-orders` | — | `POST /api/finance/purchase-requests` (stale) | — | `POST /v1/purchase-orders` | — | Final |
 | Goods receipt | `POST /v1/goods-receipts` | — | — | — | `POST /v1/goods-receipts` | — | Final |
 | Vendor bill | `POST /v1/vendor-bills` | — | `POST /api/finance/supplier-bills` (stale) | — | `POST /v1/vendor-bills` | `POST /api/v1/external/vendor-bills/{bill_no}/status` | Final |
-| Material budget reservation | `POST /v1/material-budget-reservations` | — | — | — | `POST /v1/material-budget-reservations` | — | Final |
+| Material budget reservation | `POST /v1/material-budget-reservations` | — | — | — | `POST /v1/material-budget-reservations` | — | Final (SCM via `POST /v1/purchase-orders`) |
 | Material consumption | `POST /v1/material-consumptions` | — | — | — | `POST /v1/material-consumptions` | — | Final |
 | Production cost | `POST /v1/production-costs` | — | — | — | `POST /v1/production-costs` | — | Final |
 | Budget reservation HRM | `POST /v1/budget-reservations` | — | — | — | `POST /v1/budget-reservations` | — | Final |
 | Payroll accrual | `POST /v1/payroll-accruals` | — | — | — | `POST /v1/payroll-accruals` | `POST /api/v1/external/payroll/{batch_code}/payment-callback` | Final |
 | Payroll status | `GET /v1/payroll-accruals/{run_id}` | — | — | — | — | `GET /v1/payroll-accruals/{run_id}` | Final |
-| Sisa anggaran | `GET /v1/budgets/{cost_center}/remaining` | — | — | — | — | `GET /v1/reports/budget` | Final |
+| Sisa anggaran | `GET /v1/budgets/{cost_center}/remaining` | — | — | — | — | `GET /v1/reports/budget` | Final (SCM belum memanggil) |
 | Laporan aging | `GET /v1/reports/aging` | — | — | — | — | `GET /v1/reports/aging` | Final |
-| Quality complaint | `POST /quality-complaints`, `GET /quality-complaints/{id}` | `POST /quality-complaints` | — | — | — | callback `PATCH /complaints/{id}/status` | Final |
-| Quality complaint callback | `PATCH /complaints/{id}/status` | `PATCH /complaints/{id}/status`; alias `/v1/complaints/{id}/status` | — | — | — | — | Final |
-| Production request | `POST /production-requests`, `GET /production-requests/{id}` | `POST /production-requests`, `GET /production-requests/{id}` | `POST /api/scm/production-requests` (stale) | — | — | — | Final (path; payload terbuka) |
-| Sales order status | `PATCH /sales-orders/{id}/status` | `PATCH /sales-orders/{id}/status`; alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | — | — | — | dipanggil Keuangan | Final |
+| Quality complaint | `POST /v1/scm/quality-complaints`, `GET /v1/scm/quality-complaints/{id}` | `POST /quality-complaints` | — | — | — | callback `PATCH /v1/crm/complaints/{id}/status` | Final |
+| Quality complaint callback | `PATCH /v1/crm/complaints/{id}/status` | `PATCH /complaints/{id}/status`; alias `/v1/crm/complaints/{id}/status` | — | — | — | — | Final |
+| Production request | `POST /v1/scm/production-requests`, `GET /v1/scm/production-requests/{id}` | `POST /production-requests`, `GET /production-requests/{id}` | `POST /api/scm/production-requests` (stale) | — | — | — | Final |
+| Product catalog | `GET /v1/scm/products`, `GET /v1/scm/products/{id}` | — | — | — | — | dipanggil CRM | Final |
+| Sales order status | `PATCH /sales-orders/{id}/status` | `PATCH /sales-orders/{id}/status`; alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | — | — | — | dipanggil Keuangan; SCM memakai `/v1/crm/orders/{id}/status` | Final |
 | Employee directory | `GET /api/v1/external/employees`, `GET /api/v1/external/employees/{employee_code}` | — | — | `GET /api/v1/external/employees` | — | dipanggil CRM, SCM | Final |
 | Manpower request | `POST`, `GET` `/api/v1/external/manpower-requests` | — | — | `POST`, `GET` `/api/v1/external/manpower-requests` | — | dipanggil CRM, SCM | Final |
 | Manpower status | `PATCH /v1/manpower-requests/{request_code}/status` | `PATCH /v1/manpower-requests/{request_code}/status` | — | — | — | — | Usulan (masa depan) |
 | Sales commission | `GET /v1/sales/komisi` | `GET /v1/sales/komisi` | — | — | — | dipanggil HRM | Final |
-| Overtime log | `GET /v1/operasional/lembur` | — | `GET /v1/operasional/lembur` | — | — | dipanggil HRM | Usulan |
+| Overtime log | `GET /v1/operasional/lembur` | — | `GET /v1/operasional/lembur` | — | — | dipanggil HRM | Final |
 
 Transkrip HRM tidak mencantumkan path konkret; path aktual HRM, CRM, dan SCM untuk integrasi non-Keuangan didokumentasikan di `API-CONTRACT.md` §3.1. Transkrip Keuangan sudah memakai path final untuk endpoint yang di-serve, tetapi tidak merinci `GET /v1/payroll-accruals/{run_id}`, `GET /v1/budgets/{cost_center}/remaining`, dan `GET /v1/reports/aging` pada tabel endpointnya.
 
@@ -58,9 +59,9 @@ Transkrip HRM tidak mencantumkan path konkret; path aktual HRM, CRM, dan SCM unt
 | `/v1/reports/profit-loss` | GET | internal | Keuangan | — | Laba rugi dari jurnal |
 | `/v1/reports/balance-sheet` | GET | internal | Keuangan | — | Neraca dari jurnal |
 | `/v1/reports/aging` | GET | CRM | Keuangan | — | Ringkasan per customer per bucket |
-| `/v1/reports/budget` | GET | SCM | Keuangan | — | Sisa anggaran per cost center |
+| `/v1/reports/budget` | GET | SCM (belum dipanggil SCM aktual) | Keuangan | — | Sisa anggaran per cost center |
 | `/v1/payroll-accruals/{run_id}` | GET | HRM | Keuangan | — | Cek status accrual |
-| `/v1/budgets/{cost_center}/remaining` | GET | HRM, SCM | Keuangan | — | Sisa anggaran untuk blokir pengiriman |
+| `/v1/budgets/{cost_center}/remaining` | GET | HRM (SCM belum memanggil) | Keuangan | — | Sisa anggaran untuk blokir pengiriman |
 | `/api/v1/external/payroll/{batch_code}/payment-callback` | POST | Keuangan | HRM | `payroll-payment:{payment_id}` | Kirim `PaymentStatus` payroll |
 | `/sales-orders/{id}/status` | PATCH | Keuangan | CRM | `sales-order-status:{sales_order_id}` | Ubah status menjadi `COMPLETED` saat invoice lunas |
 | `/api/v1/external/invoices/{invoice_no}/payment-callback` | POST | Keuangan | CRM | `invoice:{sales_order_id}:created` atau `invoice:{sales_order_id}:payment:{payment_id}` | Kirim `PaymentStatus` invoice |
@@ -98,10 +99,10 @@ Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created`
 | 21 | Callback vendor bill — bill dibuat | `vendor-bill:{bill_no}:created` | `POST /api/v1/external/vendor-bills/{bill_no}/status` |
 | 22 | Callback vendor bill — pelunasan | `vendor-bill:{bill_no}:payment:{payment_id}` | `POST /api/v1/external/vendor-bills/{bill_no}/status` |
 | 23 | Permintaan tenaga kerja | `manpower-request:{request_code}` | `POST /api/v1/external/manpower-requests` |
-| 24 | Production request | `production-request:{sales_order_id}` | `POST /production-requests` |
-| 25 | Quality complaint | `quality-complaint:{complaint_id}` | `POST /quality-complaints` |
+| 24 | Production request | `production-request:{sales_order_id}` | `POST /v1/scm/production-requests` |
+| 25 | Quality complaint | `quality-complaint:{complaint_id}` | `POST /v1/scm/quality-complaints` |
 
-Aturan: key sama + payload sama menghasilkan response lama; key sama + payload beda ditolak `409`. Callback yang gagal masuk antrean retry dengan key asli.
+Aturan: key sama + payload sama menghasilkan response lama; key sama + payload beda ditolak `409`. Callback yang gagal masuk antrean retry dengan key asli. Pengecualian aktual: SCM tidak menegakkan header `Idempotency-Key` pada `production-requests`/`quality-complaints` (dedupe berdasarkan `order_id`/`complaint_id` di body, tanpa `409`), dan key `manpower-request` memakai identifier pemanggil (CRM: `request_code` CRM; SCM: id internal SCM).
 
 ---
 
@@ -133,15 +134,14 @@ Status internal tiap modul tidak diganti. Nilai yang dibawa callback selalu mema
 
 ## Item terbuka
 
-Enam item berikut belum menjadi keputusan final (`SINKRONISASI-4-DIVISI.md` §6). Tiga path sudah final — `POST /production-requests`, `POST /quality-complaints`, dan `PATCH /complaints/{id}/status` — tetapi bentuk payload `production-requests` masih terbuka.
+Lima item berikut belum menjadi keputusan final (`SINKRONISASI-4-DIVISI.md` §6). Path SCM sudah final dan diimplementasikan — `POST /v1/scm/production-requests` (payload per sales order: `order_id` + `items`), `POST /v1/scm/quality-complaints`, `PATCH /v1/crm/complaints/{id}/status`, dan `GET /v1/operasional/lembur`.
 
 | Item | Alasan | Pemilik keputusan |
 |---|---|---|
-| Bentuk `production-requests` per order atau per item | Belum ada kesepakatan di `HASIL-DISKUSI-FINAL`; path final, payload terbuka | CRM + SCM |
 | Status pembatalan sales order | Masih pertanyaan terbuka di proposal CRM | CRM + Keuangan |
 | Format `payroll_run_id` dan `period` | Disebut belum disinkron di `AGENTS.md` | HRM + Keuangan |
-| Nominal `MaterialBudgetReservation` | Batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
+| Nominal `MaterialBudgetReservation` | SCM aktual memakai total PO lewat `POST /v1/purchase-orders`; batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
 | Persentase DP | Contoh memakai 30%, aturan hanya menyebut wajib | CRM + Keuangan |
-| Path dan payload `GET /v1/operasional/lembur` | Repo SCM belum ada; HRM masih memakai mock | SCM + HRM |
+| Cost center SCM | SCM mengirim `PRD-01` ke Keuangan sedangkan HRM memakai `CC-*`; belum disamakan | SCM + Keuangan + HRM |
 
 Item pada tabel ini tidak boleh ditulis sebagai keputusan final di proposal mana pun; tandai sebagai usulan.
