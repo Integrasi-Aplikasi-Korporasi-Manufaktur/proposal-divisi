@@ -130,11 +130,11 @@ def build() -> graphviz.Digraph:
          "CustomerAdvance sebagai liabilitas, dipotong saat invoice",
          "customer-advance:{sales_order_id}")
 
-    card(g, "s7", "7", "scm", "Kirim permintaan produksi ke SCM",
-         ("path milik SCM, belum final",))
-    card(g, "s8", "8", "scm", "POST /v1/purchase-orders\nPOST /v1/material-budget-reservations",
-         ("po_code", "amount_minor"), "komitmen anggaran bahan",
-         "material-budget:{po_code}")
+    card(g, "s7", "7", "scm", "POST /v1/scm/production-requests",
+         ("order_id", "items: product_id + quantity", "requested_date"))
+    card(g, "s8", "8", "scm", "GET /v1/budgets/{cost_center}/remaining\nPOST /v1/purchase-orders",
+         ("po_code", "amount_minor"), "sisa anggaran dicek; reservasi lewat PO",
+         "purchase-order:{po_code}")
     card(g, "s9", "9", "scm", "POST /v1/goods-receipts",
          ("gr_code", "lot_no", "kuantitas", "harga", "ownership"),
          "stok fisik tercatat", "goods-receipt:{gr_code}")
