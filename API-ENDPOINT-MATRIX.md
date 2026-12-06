@@ -141,10 +141,6 @@ Status internal tiap modul tidak diganti. Nilai yang dibawa callback selalu mema
 
 ## Item terbuka
 
-Satu item berikut belum menjadi keputusan final (`SINKRONISASI-4-DIVISI.md` §6). Path SCM sudah final dan diimplementasikan — `POST /v1/scm/production-requests` (payload per sales order: `order_id` + `items`), `POST /v1/scm/quality-complaints`, `PATCH /v1/crm/complaints/{id}/status`, dan `GET /v1/operasional/lembur`. Pembatalan sales order tahap lanjut sudah final: refund DP lewat `POST /v1/customer-advance-refunds`, koreksi invoice lewat `POST /v1/credit-notes`.
+Tidak ada item terbuka lagi. Dua item yang dulu terbuka sudah final di `API-CONTRACT.md`: pembatalan sales order tahap lanjut (refund DP lewat `POST /v1/customer-advance-refunds`, koreksi invoice lewat `POST /v1/credit-notes`) dan komponen nominal `MaterialBudgetReservation` (subtotal PO sebelum PPN, dilepas satu kali penuh saat vendor bill `MATCHED`). Cermin PO/GR kini durabel di tabel Keuangan.
 
-| Item | Alasan | Pemilik keputusan |
-|---|---|---|
-| Nominal `MaterialBudgetReservation` | SCM aktual memakai total PO lewat `POST /v1/purchase-orders`; batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
-
-Item pada tabel ini tidak boleh ditulis sebagai keputusan final di proposal mana pun; tandai sebagai usulan.
+Path SCM tetap final dan diimplementasikan — `POST /v1/scm/production-requests` (payload per sales order: `order_id` + `items`), `POST /v1/scm/quality-complaints`, `PATCH /v1/crm/complaints/{id}/status`, dan `GET /v1/operasional/lembur`.

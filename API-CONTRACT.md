@@ -250,7 +250,6 @@ Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_UR
 - **DP**: wajib untuk customer baru atau SO > Rp 50.000.000, sebesar 30% dari total pesanan sebelum PPN; dihitung CRM dan dipotong Keuangan dari total invoice bruto apa adanya.
 - **Pembatalan SO**: `POST /v1/sales-orders/{id}/cancel` menerima dua tahap dan hanya untuk status DRAFT/CONFIRMED; status lain → `409 INVALID_STATUS`. Tahap aman: belum ada DP, belum dikirim ke SCM, belum ada invoice → `CANCELLED` langsung. Tahap lanjut: sudah ada DP, belum dikirim ke SCM, belum ada invoice → CRM memanggil `POST /v1/customer-advance-refunds` lebih dulu, baru menandai `CANCELLED`; refund gagal → `409 REFUND_REQUIRED` dan status tidak berubah. Invoice yang sudah terbit → `409 INVOICE_EXISTS`; koreksi piutangnya memakai `POST /v1/credit-notes` dan tidak mengubah status SO. Sudah dikirim ke SCM → `409 PRODUCTION_STARTED` karena SCM tidak punya endpoint batal. Cancel pada SO yang sudah `CANCELLED` mengembalikan `200` tanpa memanggil refund lagi.
 - **Approval anggaran**: budget tahunan per cost center disetujui manajemen. Reservasi otomatis `APPROVED` hanya bila nominal dalam sisa budget dan tidak melebihi cap per transaksi (material Rp250.000.000 per PO; gaji Rp100.000.000), selain itu `PENDING_APPROVAL` oleh manajer Keuangan. PO tidak boleh dipecah untuk menghindari cap. Pembayaran tetap maker-checker dan three-way match.
-- **Item terbuka**: rincian komponen nominal `MaterialBudgetReservation`.
 
 ---
 
@@ -288,7 +287,11 @@ Anggaran disimpan per `(cost_center, period)`. `GET /v1/budgets/{cost_center}/re
 {"po_code":"PO-1","supplier_code":"SUP-001","cost_center":"PRD-01","period":"2026-11","items":[{"item_code":"BRG-A","qty":1000,"unit_price_minor":100000}],"currency":"IDR"}
 ```
 
-PO membentuk `MaterialBudgetReservation` dengan key `material-budget:{po_code}` dan key endpoint `purchase-order:{po_code}`. Bila reservasi untuk `po_code` itu sudah ada dengan nominal sama, PO memakainya; nominal berbeda → `409 RESERVATION_AMOUNT_MISMATCH`. GR memakai `gr_code`, `po_code`, `items`, `ownership` (`BUYER`/`SUPPLIER`), key `goods-receipt:{gr_code}`. PO tidak ada → `404 PO_NOT_FOUND`; data tidak cocok → `422 GOODS_RECEIPT_MISMATCH`. Cermin PO/GR disimpan di proses; tidak durabel setelah restart (gelombang 2).
+PO membentuk `MaterialBudgetReservation` dengan key `material-budget:{po_code}` dan key endpoint `purchase-order:{po_code}`. Bila reservasi untuk `po_code` itu sudah ada dengan nominal sama, PO memakainya; nominal berbeda → `409 RESERVATION_AMOUNT_MISMATCH`. GR memakai `gr_code`, `po_code`, `items`, `ownership` (`BUYER`/`SUPPLIER`), key `goods-receipt:{gr_code}`. PO tidak ada → `404 PO_NOT_FOUND`; data tidak cocok → `422 GOODS_RECEIPT_MISMATCH`.
+
+**Komponen nominal `MaterialBudgetReservation`**: `amount_minor = Σ(qty × unit_price_minor)` seluruh baris PO, yaitu subtotal sebelum PPN; PPN 11% dan biaya lain tidak masuk reservasi. Karena itu `GET /v1/budgets/{cost_center}/remaining` dan `GET /v1/reports/budget` mengurangi sisa anggaran dengan angka yang sama. Reservasi dilepas **satu kali penuh** saat vendor bill `MATCHED` (atau saat konsumsi konsinyasi diakui); tidak ada pelepasan parsial per baris. Reservasi yang sudah dilepas tidak bisa dipakai ulang (`409 RESERVATION_EXISTS`).
+
+Cermin PO/GR disimpan di database Keuangan (`scm_purchase_orders`, `scm_goods_receipts`), bukan lagi hanya di memori proses: vendor bill dan konsumsi untuk PO lama tetap bisa diproses setelah restart, dan kiriman ulang PO/GR dengan key asli memulihkan cermin yang hilang.
 
 ### 2.13 `POST /v1/vendor-bills`
 

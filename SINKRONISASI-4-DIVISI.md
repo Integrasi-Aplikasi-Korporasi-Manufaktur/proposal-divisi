@@ -345,8 +345,9 @@ Langkah yang tidak boleh dibalik:
 
 ## 6. Yang masih terbuka
 
-| Item | Alasan | Pemilik keputusan |
-|---|---|---|
-| Nominal `MaterialBudgetReservation` | SCM aktual memakai total PO lewat `POST /v1/purchase-orders`; batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
+Tidak ada. Dua item yang dulu terbuka sudah diputuskan final di `API-CONTRACT.md`:
 
-Item di tabel ini **tidak boleh** ditulis sebagai keputusan final di proposal mana pun. Tandai sebagai usulan.
+| Item | Keputusan final |
+|---|---|
+| Pembatalan sales order tahap lanjut | Refund DP `POST /v1/customer-advance-refunds`, koreksi invoice `POST /v1/credit-notes`, `CANCELLED` terminal milik CRM (D16) |
+| Nominal `MaterialBudgetReservation` | Subtotal PO sebelum PPN (`Σ qty × unit_price_minor`), dilepas satu kali penuh saat vendor bill `MATCHED` atau konsumsi konsinyasi; cermin PO/GR durabel di tabel Keuangan |
