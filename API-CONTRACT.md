@@ -229,7 +229,7 @@ Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_UR
 
 ## 4. Aturan bersama
 
-- **Transport**: REST `/v1`, JSON, `X-Request-ID` diteruskan, waktu ISO-8601 UTC.
+- **Transport**: REST `/v1`, JSON, `X-Request-ID` diteruskan, waktu ISO-8601 UTC. Stempel disimpan dan dikirim sebagai UTC berzona (`2026-12-06T08:46:18Z`); tidak ada payload lintas modul yang boleh membawa jam lokal tanpa offset. Batas hari pada filter `date_from`/`date_to` dan penomoran dokumen mengikuti hari WIB (Asia/Jakarta) milik pengguna, lalu dibandingkan sebagai UTC.
 - **Uang**: `amount_minor` integer dan `currency: "IDR"`. PPN 11%, termin default 30 hari.
 - **Idempotensi**: key sama + payload sama → response lama; payload beda → `409`. Callback gagal diulang dengan key asli. Callback vendor debit note memakai key `vendor-debit-note:{complaint_id}`; key lintas divisi di luar Keuangan: `manpower-request:{request_code}`, `production-request:{sales_order_id}`, `quality-complaint:{complaint_id}`; semua key lain mengikuti kolom Idempotency-Key §2. Untuk `manpower-requests`, key memakai identifier pemanggil (CRM: `request_code` CRM; SCM: id internal SCM sebelum HRM menerbitkan `request_code`) — HRM dedupe berdasarkan key yang dikirim.
 - **Diskon**: `POST /v1/discounts/calculate` adalah kalkulasi murni tanpa penyimpanan dan tanpa `Idempotency-Key`. Tier kuantitas: `>=500` → `10%`, `>=100` → `5%`, selain itu `0%`; persen bulat, tidak bertumpuk. CRM yang menerapkan diskon ke quotation dan mengirim harga bersih pada invoice.
