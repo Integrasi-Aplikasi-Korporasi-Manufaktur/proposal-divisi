@@ -15,6 +15,7 @@ Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penand
 | Credit check | `POST /v1/credit-checks` | `POST /credit-check` (stale) | — | — | `POST /v1/credit-checks` | — | Final |
 | Discount calculation | `POST /v1/discounts/calculate` | `POST /v1/discounts/calculate` | — | — | `POST /v1/discounts/calculate` | — | Final |
 | Customer advance | `POST /v1/customer-advances` | — | — | — | `POST /v1/customer-advances` | — | Final |
+| Customer advance refund | `POST /v1/customer-advance-refunds` | — | — | — | `POST /v1/customer-advance-refunds` | — | Final (hanya untuk DP `OPEN`; DP `APPLIED` → `422 ADVANCE_ALREADY_APPLIED`) |
 | Invoice | `POST /v1/invoices` | `POST /invoices` (stale) | — | — | `POST /v1/invoices` | `POST /api/v1/external/invoices/{invoice_no}/payment-callback`; `PATCH /sales-orders/{id}/status` | Final |
 | Credit note | `POST /v1/credit-notes` | — | — | — | `POST /v1/credit-notes` | — | Final |
 | Vendor debit note | `POST /v1/vendor-debit-notes` | — | — | — | `POST /v1/vendor-debit-notes` | `POST /api/v1/external/vendor-debit-notes/{debit_note_no}` | Final |
@@ -34,10 +35,10 @@ Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penand
 | Production request | `POST /v1/scm/production-requests`, `GET /v1/scm/production-requests/{id}` | `POST /production-requests`, `GET /production-requests/{id}` | `POST /api/scm/production-requests` (stale) | — | — | — | Final |
 | Product catalog | `GET /v1/scm/products`, `GET /v1/scm/products/{id}` | — | — | — | — | dipanggil CRM | Final |
 | Sales order status | `PATCH /sales-orders/{id}/status` | `PATCH /sales-orders/{id}/status`; alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | — | — | — | dipanggil Keuangan; SCM memakai `/v1/crm/orders/{id}/status` | Final |
-| Sales order cancellation | `POST /v1/sales-orders/{id}/cancel` | `POST /v1/sales-orders/{id}/cancel` | — | — | — | — | Final (hanya tahap aman: DRAFT/CONFIRMED, tanpa DP, belum ke SCM, tanpa invoice; kasus lain `409`. Refund DP dan koreksi invoice tahap lanjut belum masuk kontrak) |
+| Sales order cancellation | `POST /v1/sales-orders/{id}/cancel` | `POST /v1/sales-orders/{id}/cancel` | — | — | — | — | Final (tahap aman langsung `CANCELLED`; tahap lanjut ber-DP memanggil `POST /v1/customer-advance-refunds`; ber-invoice `409 INVOICE_EXISTS`, sudah dikirim ke SCM `409 PRODUCTION_STARTED`) |
 | Employee directory | `GET /api/v1/external/employees`, `GET /api/v1/external/employees/{employee_code}` | — | — | `GET /api/v1/external/employees` | — | dipanggil CRM, SCM | Final |
 | Manpower request | `POST`, `GET` `/api/v1/external/manpower-requests` | — | — | `POST`, `GET` `/api/v1/external/manpower-requests` | — | dipanggil CRM, SCM | Final |
-| Manpower status | — (usulan) | `PATCH /v1/manpower-requests/{request_code}/status` (usulan; belum final di kontrak) | — | — | — | — | Usulan (masa depan) |
+| Manpower status | — | `PATCH /v1/manpower-requests/{request_code}/status` | — | — | — | — | Final |
 | Sales commission | `GET /v1/sales/komisi` | `GET /v1/sales/komisi` | — | — | — | dipanggil HRM | Final |
 | Overtime log | `GET /v1/operasional/lembur` | — | `GET /v1/operasional/lembur` | — | — | dipanggil HRM | Final |
 
@@ -82,6 +83,7 @@ Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created`
 | 2 | Reservasi bahan | `material-budget:{po_code}` | `POST /v1/material-budget-reservations` |
 | 3 | Credit check | `credit-check:{sales_order_id}` (opsional; endpoint stateless) | `POST /v1/credit-checks` |
 | 4 | Customer advance (DP) | `customer-advance:{sales_order_id}` | `POST /v1/customer-advances` |
+| 4a | Refund customer advance | `customer-advance-refund:{sales_order_id}` | `POST /v1/customer-advance-refunds` |
 | 5 | Invoice | `invoice:{sales_order_id}` | `POST /v1/invoices` |
 | 6 | Credit note | `credit-note:{complaint_id}` | `POST /v1/credit-notes` |
 | 7 | Vendor debit note (served Keuangan) | `vendor-debit-note:{complaint_id}` | `POST /v1/vendor-debit-notes` |
@@ -117,7 +119,7 @@ Aturan: key sama + payload sama menghasilkan response lama; key sama + payload b
 | Payroll batch (HRM) | `DRAFT → MENUNGGU_PEMBAYARAN → PAID` | `UNPAID → PAID / FAILED` | Transisi awal oleh HRM, pelunasan oleh Keuangan; skema callback menerima `REJECTED` sebagai alias `FAILED` |
 | Payroll (Keuangan) | `POSTED → PAID` | `UNPAID → PAID / FAILED` | `FAILED` dibaca dari data pembayaran, bukan status entitas; `FAILED` tidak mengubah `POSTED` |
 | Vendor bill (SCM/Keuangan) | `MATCHED → UNPAID → PAID` | `UNPAID → PAID` | Transisi oleh Keuangan |
-| Sales order (CRM) | `DRAFT → CONFIRMED → DIPRODUKSI → SIAP_KIRIM → DIKIRIM → SELESAI` | `DRAFT → CONFIRMED → IN_PRODUCTION → READY_TO_SHIP → SHIPPED → COMPLETED` | CRM (`DRAFT`, `CONFIRMED`), SCM (`IN_PRODUCTION`, `READY_TO_SHIP`, `SHIPPED`), Keuangan (`COMPLETED`) |
+| Sales order (CRM) | `DRAFT → CONFIRMED → DIPRODUKSI → SIAP_KIRIM → DIKIRIM → SELESAI`; `DIBATALKAN` terminal | `DRAFT → CONFIRMED → IN_PRODUCTION → READY_TO_SHIP → SHIPPED → COMPLETED`; `CANCELLED` terminal | CRM (`DRAFT`, `CONFIRMED`, `CANCELLED`), SCM (`IN_PRODUCTION`, `READY_TO_SHIP`, `SHIPPED`), Keuangan (`COMPLETED`); `CANCELLED` tidak pernah dikirim sebagai callback |
 | Komplain (CRM/SCM) | `BARU → DIPROSES → PENGGANTIAN_DIKIRIM → SELESAI` | tidak ada enum uang | CRM membuka, SCM menutup lewat `PATCH /v1/crm/complaints/{id}/status` |
 
 Status internal tiap modul tidak diganti. Nilai yang dibawa callback selalu memakai enum boundary.
@@ -139,11 +141,10 @@ Status internal tiap modul tidak diganti. Nilai yang dibawa callback selalu mema
 
 ## Item terbuka
 
-Dua item berikut belum menjadi keputusan final (`SINKRONISASI-4-DIVISI.md` §6). Path SCM sudah final dan diimplementasikan — `POST /v1/scm/production-requests` (payload per sales order: `order_id` + `items`), `POST /v1/scm/quality-complaints`, `PATCH /v1/crm/complaints/{id}/status`, dan `GET /v1/operasional/lembur`.
+Satu item berikut belum menjadi keputusan final (`SINKRONISASI-4-DIVISI.md` §6). Path SCM sudah final dan diimplementasikan — `POST /v1/scm/production-requests` (payload per sales order: `order_id` + `items`), `POST /v1/scm/quality-complaints`, `PATCH /v1/crm/complaints/{id}/status`, dan `GET /v1/operasional/lembur`. Pembatalan sales order tahap lanjut sudah final: refund DP lewat `POST /v1/customer-advance-refunds`, koreksi invoice lewat `POST /v1/credit-notes`.
 
 | Item | Alasan | Pemilik keputusan |
 |---|---|---|
-| Status pembatalan sales order (tahap lanjut) | Tahap aman (tanpa DP, tanpa invoice, tanpa produksi) sudah final di kontrak; refund DP dan koreksi invoice setelah terbit belum ada | CRM + Keuangan |
 | Nominal `MaterialBudgetReservation` | SCM aktual memakai total PO lewat `POST /v1/purchase-orders`; batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
 
 Item pada tabel ini tidak boleh ditulis sebagai keputusan final di proposal mana pun; tandai sebagai usulan.

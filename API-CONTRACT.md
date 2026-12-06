@@ -36,8 +36,9 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | POST | `/v1/material-budget-reservations` | SCM | Reservasi anggaran bahan saat PO dibuat; SCM aktual tidak memanggil endpoint ini terpisah — reservasi terjadi lewat `POST /v1/purchase-orders` (§2.12) | `material-budget:{po_code}` |
 | POST | `/v1/credit-checks` | CRM | Hitung `exposure = invoice belum lunas + nilai SO baru` | `credit-check:{sales_order_id}` |
 | POST | `/v1/customer-advances` | CRM | Catat DP sebagai liabilitas | `customer-advance:{sales_order_id}` |
+| POST | `/v1/customer-advance-refunds` | CRM | Kembalikan DP saat SO batal pada tahap lanjut | `customer-advance-refund:{sales_order_id}` |
 | POST | `/v1/invoices` | CRM | Terbitkan invoice saat SO `SHIPPED` | `invoice:{sales_order_id}` |
-| POST | `/v1/credit-notes` | CRM | Potong piutang dari komplain kualitas | `credit-note:{complaint_id}` |
+| POST | `/v1/credit-notes` | CRM | Potong piutang dari komplain kualitas; juga dipakai koreksi invoice pada pembatalan tahap lanjut | `credit-note:{complaint_id}` |
 | POST | `/v1/purchase-orders` | SCM | Kirim PO sebagai dasar three-way match | `purchase-order:{po_code}` |
 | POST | `/v1/goods-receipts` | SCM | Kirim GR, harga, lot, dan kepemilikan stok | `goods-receipt:{gr_code}` |
 | POST | `/v1/vendor-bills` | SCM | Ajukan tagihan supplier | `vendor-bill:{supplier_invoice_no}` |
@@ -102,6 +103,23 @@ Respons `200`: `decision` `APPROVED`/`REJECTED`, `reason`, `exposure_minor`, `re
 ```
 
 Respons `201`: `advance_id`, `status` (`OPEN`/`APPLIED`), `currency` `IDR`, `amount_minor`, `remaining_minor`, `journal_entry_id`; bila DP langsung dipakai ke invoice yang sudah ada, respons juga memuat `advance_applied_minor`, `applied_invoice_no`, dan `application_journal_entry_id`. Jurnal penerimaan `Dr Kas / Cr CustomerAdvance`; jurnal pemakaian `Dr CustomerAdvance / Cr Piutang`. Jika invoice untuk `sales_order_id` sudah ada dan belum `PAID`, DP langsung diterapkan; invoice menjadi `PARTIALLY_PAID` atau `PAID`. Key `customer-advance:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah punya advance → `409 ADVANCE_EXISTS`.
+
+### 2.3a Payload `POST /v1/customer-advance-refunds`
+
+Dipakai CRM saat membatalkan SO yang sudah punya DP tetapi belum berinvoice (`Pembatalan SO` tahap lanjut).
+
+```json
+{
+  "sales_order_id": "SO-1002",
+  "refunded_on": "2026-12-05"
+}
+```
+
+Nominal refund diambil dari Keuangan sendiri: `remaining_minor` DP berstatus `OPEN` untuk `sales_order_id` itu. Tidak ada nominal di body agar CRM tidak bisa meminta angka lain dari yang tercatat.
+
+Respons `201`: `advance_id`, `sales_order_id`, `status` `REFUNDED`, `refunded_on`, `currency` `IDR`, `amount_minor`, `journal_entry_id`. Jurnal `Dr CustomerAdvance / Cr Kas`. Advance yang sudah `APPLIED` (dipakai invoice) tidak bisa direfund → `422 ADVANCE_ALREADY_APPLIED`; advance tidak ada → `404 ADVANCE_NOT_FOUND`; refund kedua → `409 ADVANCE_ALREADY_REFUNDED`. Key `customer-advance-refund:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`.
+
+Setelah refund, invoice tidak boleh lagi memakai DP itu. Karena itu `POST /v1/customer-advances` untuk `sales_order_id` yang sudah `REFUNDED` ditolak `409 ADVANCE_ALREADY_REFUNDED`: pembatalan bersifat final, SO baru memerlukan advance baru dengan `sales_order_id` baru.
 
 ### 2.4 Payload `POST /v1/credit-notes`
 
@@ -192,7 +210,7 @@ Path di bawah adalah path aktual yang sudah dipakai lintas divisi. Yang belum di
 | HRM | POST | `/api/v1/external/manpower-requests` | CRM, SCM | Ajukan permintaan tenaga kerja | `manpower-request:{request_code}` |
 | HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan; CRM mencocokkan `request_code` | — |
 | CRM | GET | `/v1/sales/komisi?periode=YYYY-MM` | HRM | Komisi sales untuk payroll; field `kode_karyawan`, `nama`, `total_komisi`, `jumlah_deal` | — |
-| CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | HRM (belum dipanggil) | **Usulan/masa depan**: ubah status permintaan tenaga kerja | — |
+| CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | HRM | Ubah status permintaan tenaga kerja; `status` ∈ `OPEN`/`CLOSED`/`FILLED`/`REJECTED`, `finance_reference` opsional | — |
 | CRM | PATCH | `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | SCM, Keuangan | Alias ber-prefix `/v1` dari `/sales-orders/{id}/status`; SCM memakai `/v1/crm/orders/{id}/status` | `sales-order-status:{sales_order_id}` |
 | CRM | PATCH | `/v1/crm/complaints/{id}/status` | SCM | Callback status komplain kualitas dari SCM (status SCM `RECEIVED`/`INVESTIGATING`/`RESOLVED` beserta `decision`) | — |
 | SCM | GET | `/v1/scm/products`, `/v1/scm/products/{id}` | CRM | Katalog produk, harga, dan stok produk jadi untuk quotation | — |
@@ -217,8 +235,8 @@ Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_UR
 - **API key masuk**: mitra dapat memakai `X-API-Key` selain Bearer. Key disimpan sebagai hash SHA-256 di tabel `api_keys` dengan scope; plaintext hanya ditampilkan sekali saat dibuat lewat `scripts/manage_api_key.py`. Key nonaktif → `401`; scope kurang → `403`.
 - **Jurnal**: endpoint jurnal bersifat read-only. Jurnal manual tidak ada pada kontrak ini; semua jurnal berasal dari transaksi.
 - **Error**: `{"error": {"code": "...", "message": "...", "request_id": "..."}}`. `400` payload, `401`/`403` auth, `404` tidak ada, `409` konflik, `422` aturan bisnis.
-- **Deklarasi OpenAPI**: operasi mutasi menandai header `Idempotency-Key` sebagai wajib dan payload tidak valid dideklarasikan `400 PAYLOAD_INVALID`; `422` hanya muncul pada operasi yang memang punya kode aturan bisnis `422`. Endpoint stateless `credit-checks` dan `discounts/calculate` tidak mendeklarasikan header tersebut.
-- **Status boundary**: `PaymentStatus = UNPAID | PARTIAL | PAID | FAILED`; `OrderStatus = DRAFT | CONFIRMED | IN_PRODUCTION | READY_TO_SHIP | SHIPPED | COMPLETED`. Status internal tiap modul tetap dan dipetakan sebagai berikut.
+- **Deklarasi OpenAPI**: di Keuangan, operasi mutasi menandai header `Idempotency-Key` sebagai wajib dan payload tidak valid dideklarasikan `400 PAYLOAD_INVALID`; `422` hanya muncul pada operasi yang memang punya kode aturan bisnis `422`. HRM mewajibkan header yang sama pada dua endpoint mitra (runtime `400 IDEMPOTENCY_KEY_REQUIRED`). CRM menegakkannya saat header dikirim (replay/`409`), dan SCM mendedupe berdasarkan `order_id`/`complaint_id` tanpa header. Endpoint stateless `credit-checks` dan `discounts/calculate` tidak mendeklarasikan header tersebut.
+- **Status boundary**: `PaymentStatus = UNPAID | PARTIAL | PAID | FAILED`; `OrderStatus = DRAFT | CONFIRMED | IN_PRODUCTION | READY_TO_SHIP | SHIPPED | COMPLETED | CANCELLED`. `CANCELLED` bersifat terminal dan hanya dimiliki CRM; status ini tidak pernah dikirim sebagai callback ke modul lain. Status internal tiap modul tetap dan dipetakan sebagai berikut.
 
   | Objek | Status internal | Status boundary |
   |---|---|---|
@@ -230,9 +248,9 @@ Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_UR
 - **Audit**: semua perubahan saldo/status dicatat; token tidak pernah disimpan di log.
 - **Batasan demo**: three-way match eksak tanpa toleransi; invoice satu per SO; pembayaran vendor penuh per invoice; jurnal payroll memakai gross dengan utang PPh 21/BPJS, sedangkan pembayaran net dan remitansi dipisah.
 - **DP**: wajib untuk customer baru atau SO > Rp 50.000.000, sebesar 30% dari total pesanan sebelum PPN; dihitung CRM dan dipotong Keuangan dari total invoice bruto apa adanya.
-- **Pembatalan SO**: CRM dapat membatalkan SO hanya pada tahap aman lewat `POST /v1/sales-orders/{id}/cancel`: status DRAFT/CONFIRMED, belum ada DP, belum dikirim ke SCM, dan belum ada invoice. Kasus ber-DP, ber-invoice, atau sudah produksi ditolak `409`. Refund DP dan koreksi invoice adalah alur Keuangan terpisah dan belum masuk kontrak.
+- **Pembatalan SO**: `POST /v1/sales-orders/{id}/cancel` menerima dua tahap dan hanya untuk status DRAFT/CONFIRMED; status lain → `409 INVALID_STATUS`. Tahap aman: belum ada DP, belum dikirim ke SCM, belum ada invoice → `CANCELLED` langsung. Tahap lanjut: sudah ada DP, belum dikirim ke SCM, belum ada invoice → CRM memanggil `POST /v1/customer-advance-refunds` lebih dulu, baru menandai `CANCELLED`; refund gagal → `409 REFUND_REQUIRED` dan status tidak berubah. Invoice yang sudah terbit → `409 INVOICE_EXISTS`; koreksi piutangnya memakai `POST /v1/credit-notes` dan tidak mengubah status SO. Sudah dikirim ke SCM → `409 PRODUCTION_STARTED` karena SCM tidak punya endpoint batal. Cancel pada SO yang sudah `CANCELLED` mengembalikan `200` tanpa memanggil refund lagi.
 - **Approval anggaran**: budget tahunan per cost center disetujui manajemen. Reservasi otomatis `APPROVED` hanya bila nominal dalam sisa budget dan tidak melebihi cap per transaksi (material Rp250.000.000 per PO; gaji Rp100.000.000), selain itu `PENDING_APPROVAL` oleh manajer Keuangan. PO tidak boleh dipecah untuk menghindari cap. Pembayaran tetap maker-checker dan three-way match.
-- **Item terbuka**: pembatalan SO tahap lanjut (refund DP dan koreksi invoice setelah terbit); rincian komponen nominal `MaterialBudgetReservation`.
+- **Item terbuka**: rincian komponen nominal `MaterialBudgetReservation`.
 
 ---
 

@@ -29,6 +29,7 @@ Posisi dokumen: mengunci keputusan antardivisi. Di repo `Keuangan-Manufaktur`, `
 | D13 | Konstanta | PPN 11%, termin default 30 hari, *idempotency key* `{event}:{business_ref}`; callback boleh `{event}:{business_ref}:{sub_event}:{id}` (3–4 segmen, mis. `payroll-accrual:{run}:{period}`, `payment:{type}:{id}`, `invoice:{so}:payment:{id}`) | Berlaku di seluruh modul |
 | D14 | Otomotif | Lot/*batch*, klaim garansi dua arah, gerbang K3, stok konsinyasi | Kanban/*sequence delivery* tidak masuk |
 | D15 | Output | Dokumen kanonik: file Markdown ini dan `API-CONTRACT.md`; `SINKRONISASI-4-DIVISI.md` dan `API-ENDPOINT-MATRIX.md` adalah turunannya | Docx lama jadi arsip proposal awal |
+| D16 | Pembatalan SO tahap lanjut | `POST /v1/sales-orders/{id}/cancel` dua tahap; refund DP lewat `POST /v1/customer-advance-refunds` (hanya DP `OPEN`), koreksi invoice lewat `POST /v1/credit-notes`; `CANCELLED` masuk `OrderStatus` dan hanya milik CRM | Refund dan koreksi tidak mengubah status SO yang sudah berinvoice |
 
 ---
 
