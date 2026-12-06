@@ -166,9 +166,8 @@ Path SCM untuk CRM memakai prefix `/v1/scm`. SCM mengirim status pesanan lewat `
 |---|---|---|---|---|
 | CRM | GET | `/customers/{id}` | Keuangan | Data customer dan `credit_limit_minor` |
 | CRM | GET | `/sales-orders/{id}` | Keuangan | Detail sales order dan termin |
-| CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | HRM | **Masa depan**: ubah status permintaan tenaga kerja |
 
-Tiga baris di tabel ini belum final. Statusnya **usulan**; pemilik path harus mengonfirmasi sebelum implementasi. Jangan menganggapnya final hanya karena tercantum di sini.
+Dua baris di tabel ini belum final. Statusnya **usulan**; pemilik path harus mengonfirmasi sebelum implementasi. Jangan menganggapnya final hanya karena tercantum di sini. `PATCH /v1/manpower-requests/{request_code}/status` sudah dipindahkan ke §2.2a sebagai final karena sudah diterapkan dan dipakai uji kontrak.
 
 ---
 
@@ -191,7 +190,7 @@ Bagian yang berubah: Subbab 1.1, 2.1, 2.3, 2.5, 2.6, dan 3.1.
 | C9 | Aging | disebut tanpa endpoint | `GET /v1/reports/aging`; bucket `0–30`, `31–60`, `61–90`, `>90` dari jatuh tempo |
 | C10 | Idempotency | hanya `sync_status` | tambahkan header `Idempotency-Key` pada semua mutasi uang dan antrean retry dengan key asli |
 | C11 | Database | 9 tabel, `invoice_id` sebagai referensi | tambahkan tabel referensi `credit_checks`, `customer_advances`, `credit_notes`; jangan menyimpan invoice/payment sebagai tabel CRM |
-| C12 | Pembatalan SO | masih pertanyaan terbuka | Tahap aman final: `POST /v1/sales-orders/{id}/cancel`, hanya untuk SO `DRAFT`/`CONFIRMED` tanpa DP, belum dikirim ke SCM, dan tanpa invoice; kasus lain `409`. Tahap lanjut (refund DP dan koreksi invoice setelah terbit) tetap terbuka |
+| C12 | Pembatalan SO | masih pertanyaan terbuka | Final dua tahap: `POST /v1/sales-orders/{id}/cancel`. Tahap aman (DRAFT/CONFIRMED, tanpa DP, belum ke SCM, tanpa invoice) → `CANCELLED`. Tahap lanjut (sudah ada DP, belum invoice) memanggil `POST /v1/customer-advance-refunds` lalu `CANCELLED`; refund gagal → `409 REFUND_REQUIRED`. Ber-invoice → `409 INVOICE_EXISTS`, koreksi lewat `POST /v1/credit-notes`; produksi `SHIPPED` → `409 ALREADY_SHIPPED` |
 | C13 | Kalimat "endpoint masih usulan" | "Nama endpoint pada Tabel 2.2 masih bersifat usulan awal" | Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final; `/v1/scm/production-requests`, `/v1/scm/quality-complaints`, `/v1/crm/complaints/{id}/status`, `/v1/scm/products`, dan `/v1/operasional/lembur` sudah final dan diimplementasikan di §2.2a; path SCM dan HRM lain tetap usulan |
 
 Teks sisipan untuk Subbab 2.6:
@@ -348,7 +347,6 @@ Langkah yang tidak boleh dibalik:
 
 | Item | Alasan | Pemilik keputusan |
 |---|---|---|
-| Status pembatalan sales order (tahap lanjut) | Tahap aman (tanpa DP, tanpa invoice, tanpa produksi) sudah final di kontrak; refund DP dan koreksi invoice setelah terbit belum ada | CRM + Keuangan |
 | Nominal `MaterialBudgetReservation` | SCM aktual memakai total PO lewat `POST /v1/purchase-orders`; batas Rp 250.000.000 sudah ada, rincian komponen belum | SCM + Keuangan |
 
 Item di tabel ini **tidak boleh** ditulis sebagai keputusan final di proposal mana pun. Tandai sebagai usulan.
