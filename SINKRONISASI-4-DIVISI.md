@@ -118,14 +118,14 @@ Aturan: key sama + payload sama → response lama; key sama + payload beda → `
 | POST | `/v1/production-costs` | SCM | Biaya produksi per order |
 | POST | `/v1/payroll-accruals` | HRM | Posting beban gaji dan utang gaji |
 | GET | `/v1/payroll-accruals/{run_id}` | HRM | Cek status accrual |
-| GET | `/v1/budgets/{cost_center}/remaining` | HRM | Sisa anggaran; SCM belum memanggil — keputusan anggaran dibaca dari respons `POST /v1/purchase-orders` |
+| GET | `/v1/budgets/{cost_center}/remaining` | HRM, SCM | Sisa anggaran; SCM memanggilnya sebelum `POST /v1/purchase-orders`, keputusan akhir tetap dari respons PO |
 | POST | `/v1/payments` | internal (maker) | Buat pembayaran |
 | POST | `/v1/payments/{id}/approve` | internal (checker) | Setujui pembayaran |
 | POST | `/v1/periods/{period}/close` | internal | Tutup buku periode |
 | GET | `/v1/reports/profit-loss` | internal | Laba rugi |
 | GET | `/v1/reports/balance-sheet` | internal | Neraca |
 | GET | `/v1/reports/aging` | CRM | Aging per customer per bucket |
-| GET | `/v1/reports/budget` | SCM (belum dipanggil SCM aktual) | Sisa anggaran per cost center |
+| GET | `/v1/reports/budget` | SCM | Sisa anggaran per cost center; akses hanya client `fin-demo` dan `scm-kel8` |
 
 ### 2.2 Dipanggil Keuangan ke mitra (final)
 
@@ -191,7 +191,7 @@ Bagian yang berubah: Subbab 1.1, 2.1, 2.3, 2.5, 2.6, dan 3.1.
 | C9 | Aging | disebut tanpa endpoint | `GET /v1/reports/aging`; bucket `0–30`, `31–60`, `61–90`, `>90` dari jatuh tempo |
 | C10 | Idempotency | hanya `sync_status` | tambahkan header `Idempotency-Key` pada semua mutasi uang dan antrean retry dengan key asli |
 | C11 | Database | 9 tabel, `invoice_id` sebagai referensi | tambahkan tabel referensi `credit_checks`, `customer_advances`, `credit_notes`; jangan menyimpan invoice/payment sebagai tabel CRM |
-| C12 | Pembatalan SO | masih pertanyaan terbuka | tetap terbuka; jangan diklaim final |
+| C12 | Pembatalan SO | masih pertanyaan terbuka | Tahap aman final: `POST /v1/sales-orders/{id}/cancel`, hanya untuk SO `DRAFT`/`CONFIRMED` tanpa DP, belum dikirim ke SCM, dan tanpa invoice; kasus lain `409`. Tahap lanjut (refund DP dan koreksi invoice setelah terbit) tetap terbuka |
 | C13 | Kalimat "endpoint masih usulan" | "Nama endpoint pada Tabel 2.2 masih bersifat usulan awal" | Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final; `/v1/scm/production-requests`, `/v1/scm/quality-complaints`, `/v1/crm/complaints/{id}/status`, `/v1/scm/products`, dan `/v1/operasional/lembur` sudah final dan diimplementasikan di §2.2a; path SCM dan HRM lain tetap usulan |
 
 Teks sisipan untuk Subbab 2.6:
@@ -234,7 +234,7 @@ Bagian yang berubah: Subbab 2.1.3, 2.2, 2.3, 2.4, dan 2.6.
 | K8 | Vendor debit note | tidak ada | catat klaim balik ke supplier saat lot cacat; `Dr Utang Usaha / Cr Beban Perbaikan` |
 | K9 | Anggaran bahan | tidak ada | `POST /v1/material-budget-reservations`; batas otomatis Rp 250.000.000 per PO; dilepas saat vendor bill diposting |
 | K10 | Konsinyasi | tidak ada | GR dengan `ownership=SUPPLIER`; AP/HPP diakui saat `POST /v1/material-consumptions` |
-| K11 | Period close | tidak ada | `POST /v1/periods/{period}/close`; kunci tanggal 5 bulan berikutnya; mutasi setelah close `422 PERIOD_CLOSED` |
+| K11 | Period close | tidak ada | `POST /v1/periods/{period}/close`; baru boleh ditutup mulai tanggal 6 bulan berikutnya (tanggal 5 ditolak `422 PERIOD_CLOSE_TOO_EARLY`); mutasi setelah close `422 PERIOD_CLOSED` |
 | K12 | Maker–checker | hanya "staf keuangan" | semua pembayaran maker–checker; > Rp 100.000.000 butuh finance manager |
 | K13 | Laporan | "laporan keuangan" | `GET /v1/reports/profit-loss`, `/balance-sheet`, `/aging`, `/budget` |
 | K14 | Endpoint invoice detail | `GET /v1/invoices/{invoice_id}` | tidak ada di kontrak final; CRM memakai callback `PaymentStatus`. Hapus dari tabel atau tandai internal |

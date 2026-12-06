@@ -49,7 +49,7 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | GET | `/v1/budgets/{cost_center}/remaining` | HRM, SCM | Sisa anggaran per cost center; SCM memanggilnya sebelum `POST /v1/purchase-orders` | — |
 | POST | `/v1/payments` | internal (maker) | Buat pembayaran vendor/payroll/customer | `payment:{reference_type}:{reference_id}` |
 | POST | `/v1/payments/{payment_id}/approve` | internal (checker) | Setujui pembayaran | `payment-approve:{payment_id}` |
-| POST | `/v1/periods/{period}/close` | internal | Tutup buku setelah tanggal 5 | — (tanpa key) |
+| POST | `/v1/periods/{period}/close` | internal | Tutup buku, paling cepat tanggal 6 bulan berikutnya | — (tanpa key) |
 | POST | `/v1/periods/{period}/reopen` | internal | Buka buku dengan `approval_ref` | — |
 | GET | `/v1/reports/profit-loss` | internal | Laba rugi dari jurnal | — |
 | GET | `/v1/reports/balance-sheet` | internal | Neraca dari jurnal | — |
