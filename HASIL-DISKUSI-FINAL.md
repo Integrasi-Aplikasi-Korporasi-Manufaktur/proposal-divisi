@@ -20,15 +20,15 @@ Posisi dokumen: mengunci keputusan antardivisi. Di repo `Keuangan-Manufaktur`, `
 | D04 | DP | Wajib untuk customer baru atau nilai SO > Rp 50.000.000 | Dicatat sebagai liabilitas, dipotong saat invoice |
 | D05 | Credit note | Potong piutang + *vendor debit note* ke supplier | Tidak ada refund tunai |
 | D06 | Anggaran bahan | Reservasi saat PO dibuat, dilepas saat *vendor bill* diposting | Batas otomatis Rp 250.000.000 per PO |
-| D07 | Period close | Tutup bulanan, kunci tanggal 5 bulan berikutnya | Post-close butuh persetujuan dan catatan audit |
+| D07 | Period close | Tutup bulanan; periode baru boleh ditutup mulai tanggal 6 bulan berikutnya (tanggal 5 ditolak) | Post-close butuh persetujuan dan catatan audit |
 | D08 | Otorisasi | Maker–checker untuk semua pembayaran; > Rp 100.000.000 butuh finance manager | Dua tingkat untuk nominal besar |
 | D09 | Cost center | HRM pemilik kode, Keuangan pakai sebagai dimensi jurnal | Tidak ada master cost center di Keuangan |
 | D10 | Three-way match | Eksak pada kuantitas **dan** harga; tanpa penerimaan sebagian | Selisih ditolak `422` |
 | D11 | Konsinyasi | Utang diakui saat konsumsi, bukan saat *goods receipt* | GR mencatat `ownership=SUPPLIER` |
 | D12 | Status | Satu enum di boundary, status internal tiap modul tetap | Callback membawa `PaymentStatus` kanonik |
-| D13 | Konstanta | PPN 11%, termin default 30 hari, *idempotency key* `{event}:{business_ref}` | Berlaku di seluruh modul |
+| D13 | Konstanta | PPN 11%, termin default 30 hari, *idempotency key* `{event}:{business_ref}`; callback boleh `{event}:{business_ref}:{sub_event}:{id}` (3–4 segmen, mis. `payroll-accrual:{run}:{period}`, `payment:{type}:{id}`, `invoice:{so}:payment:{id}`) | Berlaku di seluruh modul |
 | D14 | Otomotif | Lot/*batch*, klaim garansi dua arah, gerbang K3, stok konsinyasi | Kanban/*sequence delivery* tidak masuk |
-| D15 | Output | Satu file Markdown ini; repo hanya `AGENTS.md` | Docx lama jadi arsip proposal awal |
+| D15 | Output | Dokumen kanonik: file Markdown ini dan `API-CONTRACT.md`; `SINKRONISASI-4-DIVISI.md` dan `API-ENDPOINT-MATRIX.md` adalah turunannya | Docx lama jadi arsip proposal awal |
 
 ---
 
@@ -82,7 +82,7 @@ flowchart TD
 - Prefix `/v1`, JSON, `Authorization: Bearer <token>` demo, `X-Request-ID` diteruskan dan dicatat.
 - Error envelope tunggal: `{"error": {"code": "...", "message": "...", "request_id": "..."}}`. `400` payload, `401`/`403` auth, `404` tidak ada, `409` konflik idempotensi, `422` aturan bisnis.
 - Uang selalu `amount_minor` (integer rupiah) + `currency: "IDR"`. Waktu ISO-8601 UTC.
-- Semua mutasi uang memakai `Idempotency-Key = {event}:{business_ref}`. Key sama + payload sama → response lama; payload beda → `409`. Callback gagal masuk antrean retry dengan key yang sama.
+- Semua mutasi uang memakai `Idempotency-Key = {event}:{business_ref}`. Key boleh lebih rinci: callback memakai `{event}:{business_ref}:{sub_event}:{id}` (3–4 segmen), mis. `payroll-accrual:{run_id}:{period}`, `payment:{reference_type}:{reference_id}`, `invoice:{sales_order_id}:payment:{payment_id}`. Key sama + payload sama → response lama; payload beda → `409`. Callback gagal masuk antrean retry dengan key yang sama.
 - Callback selalu membawa `PaymentStatus`: `UNPAID`, `PARTIAL`, `PAID`, `FAILED`.
 - Untuk satu payroll run, `run_id`, `payroll_run_id`, dan `batch_code` adalah nilai bisnis yang sama; yang berbeda hanya nama parameter di masing-masing kontrak.
 
@@ -103,15 +103,20 @@ flowchart TD
 | POST | `/v1/vendor-bills` | SCM | Ajukan tagihan supplier |
 | POST | `/v1/material-consumptions` | SCM | Titik pengakuan utang konsinyasi dan HPP |
 | POST | `/v1/production-costs` | SCM | Biaya produksi per order |
+| POST | `/v1/vendor-debit-notes` | SCM | Klaim balik ke supplier dari komplain kualitas; callback ke SCM tercatat di §2.3 |
 | POST | `/v1/material-budget-reservations` | SCM | Reservasi anggaran bahan saat PO |
 | GET | `/v1/budgets/{cost_center}/remaining` | SCM, HRM | Sisa anggaran untuk blokir pengiriman |
 | POST | `/v1/payments` | internal | Buat pembayaran (maker) |
 | POST | `/v1/payments/{id}/approve` | internal | Setujui pembayaran (checker) |
 | POST | `/v1/periods/{period}/close` | internal | Tutup buku periode |
+| POST | `/v1/periods/{period}/reopen` | internal | Buka buku dengan `approval_ref` |
 | GET | `/v1/reports/profit-loss` | internal | Laba rugi dari jurnal |
 | GET | `/v1/reports/balance-sheet` | internal | Neraca dari jurnal |
 | GET | `/v1/reports/aging` | CRM | Ringkasan per customer per bucket |
-| GET | `/v1/reports/budget` | SCM, HRM | Sisa anggaran per cost center |
+| GET | `/v1/reports/budget` | SCM | Sisa anggaran per cost center; akses hanya client `fin-demo` dan `scm-kel8` |
+| POST | `/v1/discounts/calculate` | CRM | Hitung persen diskon quotation per item; stateless |
+| GET | `/v1/journal-entries` | internal | Daftar jurnal dengan filter periode/akun |
+| GET | `/v1/journal-entries/{entry_id}` | internal | Detail satu jurnal |
 
 ### 2.3 Endpoint mitra yang dipanggil Keuangan
 
@@ -205,7 +210,7 @@ Aturan:
 3. Tagihan dibayar penuh per invoice: `Dr Utang Usaha / Cr Kas`; status dikirim balik ke SCM.
 4. **Pembelian biasa**: biaya produksi per order dari SCM menjadi HPP saat invoice customer diterbitkan, bukan saat invoice vendor dicocokkan: `Dr HPP / Cr Persediaan`.
 5. **Konsinyasi**: GR mencatat stok fisik dengan `ownership=SUPPLIER`, tanpa AP dan tanpa pelepasan anggaran. Saat produksi menarik barang, SCM mengirim `MaterialConsumption`; di titik itu three-way match dijalankan terhadap PO dan konsumsi, utang diakui, anggaran dilepas, dan HPP terbentuk. Ini yang membedakan konsinyasi dari pembelian biasa.
-6. Sisa anggaran tersedia untuk SCM lewat `GET /v1/budgets/{cost_center}/remaining` dan `GET /v1/reports/budget`, berasal dari `BudgetReservation` dan `MaterialBudgetReservation`, bukan angka tetap. SCM aktual belum memanggil kedua endpoint itu — keputusan anggaran dibaca dari respons `POST /v1/purchase-orders`.
+6. Sisa anggaran tersedia untuk SCM lewat `GET /v1/budgets/{cost_center}/remaining` dan `GET /v1/reports/budget`, berasal dari `BudgetReservation` dan `MaterialBudgetReservation`, bukan angka tetap. SCM aktual memanggil keduanya sebelum `POST /v1/purchase-orders` (sisa anggaran dicatat di catatan PO); keputusan akhir tetap dari respons `POST /v1/purchase-orders`.
 
 ### 3.4 Alur komplain kualitas dan klaim garansi
 
@@ -218,7 +223,7 @@ Aturan:
 
 ### 3.5 Period close, otorisasi, dan laporan
 
-1. Buku periode ditutup tanggal 5 bulan berikutnya. Setelah close, mutasi uang periode itu ditolak `422 PERIOD_CLOSED` sampai dibuka lewat persetujuan tertulis yang dicatat di *audit log*.
+1. Periode buku baru boleh ditutup mulai tanggal 6 bulan berikutnya; permintaan tanggal 5 ditolak `422 PERIOD_CLOSE_TOO_EARLY`. Setelah close, mutasi uang periode itu ditolak `422 PERIOD_CLOSED` sampai dibuka lewat persetujuan tertulis yang dicatat di *audit log*.
 2. Semua pembayaran dibuat oleh maker dan disetujui checker. Nominal > Rp 100.000.000 memerlukan persetujuan finance manager sebagai tingkat kedua.
 3. Laba rugi: pendapatan diakui saat invoice, HPP saat invoice, beban tenaga kerja saat `PayrollAccrual`. Neraca: kas, piutang, persediaan (termasuk konsinyasi sebagai catatan) melawan utang usaha, utang gaji, customer advance, dan ekuitas.
 4. Laporan *aging* dan sisa anggaran diekspos ke CRM dan SCM sebagai ringkasan; rincian invoice tetap di Keuangan.
@@ -288,7 +293,7 @@ Status boundary sales order yang dipakai kontrak integrasi, berbeda dengan statu
 _Avoid_: status internal sales order
 
 **PeriodClose**:
-Penutupan buku bulanan yang mengunci mutasi uang pada periode tersebut setelah tanggal 5 bulan berikutnya.
+Penutupan buku bulanan yang mengunci mutasi uang pada periode tersebut; baru boleh ditutup mulai tanggal 6 bulan berikutnya.
 _Avoid_: tutup bulan, finalize bulan
 
 **ThreeWayMatch**:
@@ -317,7 +322,7 @@ Satu utas yang menyinggung semua perluasan scope. Angka dalam rupiah, disimpan s
 | 12 | Vendor bill `VB-2026-0077` | 18000000 + PPN 1980000 = 19980000 | Match lolos, dibayar penuh, status ke SCM |
 | 13 | Stok konsinyasi `CLUTCH-KIT` dari `SUP-002` | 50 unit diterima, 20 unit dikonsumsi × 85000 = 1700000 + PPN 187000 | Utang dan HPP baru diakui saat konsumsi |
 | 14 | Payroll `PAY-2026-11`, 8 karyawan | 80218841 | accrual diposting, dibayar, callback PAID |
-| 15 | Close November 2026 | kunci 2026-12-05 | Laporan laba rugi, neraca, aging, sisa anggaran tersedia |
+| 15 | Close November 2026 | ditutup paling cepat 2026-12-06 | Laporan laba rugi, neraca, aging, sisa anggaran tersedia |
 
 Jika ada langkah yang gagal di demo, tunjukkan status code dan *request id* dari *audit log*, bukan hanya pesan di antarmuka.
 
@@ -342,4 +347,4 @@ Jika ada langkah yang gagal di demo, tunjukkan status code dan *request id* dari
 - Delta proposal empat divisi, teks pengganti, dan item terbuka: `SINKRONISASI-4-DIVISI.md`.
 - ADR `0002` dan `0005` memuat catatan koreksi pada 2026-11-24; dokumen ini tetap sumber kebenaran pemicu invoice.
 - `GLOSSARY.md` sudah disinkron dengan bagian 5 dokumen ini pada 2026-11-24 (13 istilah).
-- Belum ada implementasi endpoint. Kontrak di bagian 2 menjadi dasar penulisan handler berikutnya.
+- Implementasi endpoint tersebar di empat repo (`CRM-Manufaktur`, `SCM-Manufaktur`, `HRM-Manufaktur`, `Keuangan-Manufaktur`). Endpoint yang di-serve Keuangan ada di `Keuangan-Manufaktur/src/features/*`. `API-ENDPOINT-MATRIX.md` memetakan path aktual tiap divisi terhadap kontrak.
