@@ -208,11 +208,11 @@ Path di bawah adalah path aktual lintas divisi. Yang sudah diimplementasikan tet
 | HRM | GET | `/api/v1/external/employees` | CRM, SCM | Daftar karyawan; query `role` (`CRM_SALES`/`sales`, `SCM_OPS`/`ops`), `status`, `k3_valid` | — |
 | HRM | GET | `/api/v1/external/employees/{employee_code}` | CRM, SCM | Profil karyawan dan status K3 | — |
 | HRM | POST | `/api/v1/external/manpower-requests` | CRM, SCM | Ajukan permintaan tenaga kerja | `manpower-request:{request_code}` |
-| HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan; CRM mencocokkan `request_code` | — |
+| HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan; CRM mencocokkan `request_code`. Tiap item memuat `request_code`, `finance_budget_status`, `hiring_status`, dan `finance_reference` (bukan `finance_ref`) | — |
 | CRM | GET | `/v1/sales/komisi?periode=YYYY-MM` | HRM | Komisi sales untuk payroll; field `kode_karyawan`, `nama`, `total_komisi`, `jumlah_deal` | — |
 | CRM | GET | `/customers/{customer_ref}` | belum ada pemanggil | Data customer dan `credit_limit_minor`; wajib kunci modul (`401` tanpa kunci) | — |
 | CRM | GET | `/sales-orders/{order_id}` | belum ada pemanggil | Detail sales order dan termin; wajib kunci modul (`401` tanpa kunci) | — |
-| CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | HRM | Ubah status permintaan tenaga kerja; `status` ∈ `OPEN`/`CLOSED`/`FILLED`/`REJECTED`, `finance_reference` opsional | — |
+| CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | belum ada pemanggil | Ubah status permintaan tenaga kerja; `status` ∈ `OPEN`/`CLOSED`/`FILLED`/`REJECTED`, `finance_reference` opsional. HRM belum memanggilnya; HRM hanya membaca status lewat `GET /v1/manpower-requests` miliknya sendiri | — |
 | CRM | PATCH | `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | SCM, Keuangan | Alias ber-prefix `/v1` dari `/sales-orders/{id}/status`; SCM memakai `/v1/crm/orders/{id}/status` | `sales-order-status:{sales_order_id}` |
 | CRM | PATCH | `/v1/crm/complaints/{id}/status` | SCM | Callback status komplain kualitas dari SCM (status SCM `RECEIVED`/`INVESTIGATING`/`RESOLVED` beserta `decision`) | — |
 | SCM | GET | `/v1/scm/products`, `/v1/scm/products/{id}` | CRM | Katalog produk, harga, dan stok produk jadi untuk quotation | — |

@@ -40,7 +40,7 @@ Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penand
 | Sales order cancellation | `POST /v1/sales-orders/{id}/cancel` | `POST /v1/sales-orders/{id}/cancel` | — | — | — | — | Final (tahap aman langsung `CANCELLED`; tahap lanjut ber-DP memanggil `POST /v1/customer-advance-refunds`; ber-invoice `409 INVOICE_EXISTS`, sudah dikirim ke SCM `409 PRODUCTION_STARTED`) |
 | Employee directory | `GET /api/v1/external/employees`, `GET /api/v1/external/employees/{employee_code}` | — | — | `GET /api/v1/external/employees` | — | dipanggil CRM, SCM | Final |
 | Manpower request | `POST`, `GET` `/api/v1/external/manpower-requests` | — | — | `POST`, `GET` `/api/v1/external/manpower-requests` | — | dipanggil CRM, SCM | Final |
-| Manpower status | — | `PATCH /v1/manpower-requests/{request_code}/status` | — | — | — | — | Final |
+| Manpower status | — | `PATCH /v1/manpower-requests/{request_code}/status` | — | — | — | belum ada pemanggil (HRM membaca status lewat GET miliknya) | Final |
 | Sales commission | `GET /v1/sales/komisi` | `GET /v1/sales/komisi` | — | — | — | dipanggil HRM | Final |
 | Overtime log | `GET /v1/operasional/lembur` | — | `GET /v1/operasional/lembur` | — | — | dipanggil HRM | Final |
 
