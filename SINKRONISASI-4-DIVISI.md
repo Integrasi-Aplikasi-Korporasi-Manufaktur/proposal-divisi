@@ -2,7 +2,7 @@
 
 **PT Panata Jaya Mandiri — Integrasi Aplikasi Korporasi**
 
-Status: hasil pemeriksaan 2026-11-22. Sumber keputusan: `HASIL-DISKUSI-FINAL.md` (2026-11-19) dan `API-CONTRACT.md` (2026-11-20). Sumber pembanding: Google Doc `1XNfHdPGx2OlD9iPZig0VLUuSHLe4BNqeEQFPQL01Mpw` dan `Proposal UAS IAK_Kelompok 7.pdf`.
+Status: hasil pemeriksaan 2026-11-22, diselaraskan 2026-12-06 (D16 pembatalan SO tahap lanjut, D17 komponen reservasi bahan). Sumber keputusan: `HASIL-DISKUSI-FINAL.md` dan `API-CONTRACT.md`. Sumber pembanding: Google Doc `1XNfHdPGx2OlD9iPZig0VLUuSHLe4BNqeEQFPQL01Mpw` dan `Proposal UAS IAK_Kelompok 7.pdf`.
 
 Dokumen ini menjawab satu pertanyaan: **bagian mana dari empat proposal yang sudah ada yang belum sama dengan keputusan final, dan teks apa yang harus dipakai sebagai gantinya.** Semua alur adalah asumsi simulasi praktikum.
 
@@ -57,7 +57,7 @@ Temuan per divisi:
 
 | Objek | Enum boundary | Pemilik transisi |
 |---|---|---|
-| Sales order | `DRAFT → CONFIRMED → IN_PRODUCTION → READY_TO_SHIP → SHIPPED → COMPLETED` | CRM (`DRAFT`, `CONFIRMED`), SCM (`IN_PRODUCTION`, `READY_TO_SHIP`, `SHIPPED`), Keuangan (`COMPLETED`) |
+| Sales order | `DRAFT → CONFIRMED → IN_PRODUCTION → READY_TO_SHIP → SHIPPED → COMPLETED`; `CANCELLED` terminal | CRM (`DRAFT`, `CONFIRMED`, `CANCELLED`), SCM (`IN_PRODUCTION`, `READY_TO_SHIP`, `SHIPPED`), Keuangan (`COMPLETED`); `CANCELLED` tidak pernah dikirim sebagai callback |
 | Invoice | `UNPAID → PARTIAL → PAID` | Keuangan |
 | Payroll | `UNPAID → PAID` / `FAILED` | HRM di awal, Keuangan saat bayar |
 | Vendor bill | `UNPAID → PAID` | Keuangan |
@@ -160,14 +160,14 @@ Aturan: key sama + payload sama → response lama; key sama + payload beda → `
 
 Path SCM untuk CRM memakai prefix `/v1/scm`. SCM mengirim status pesanan lewat `PATCH /v1/crm/orders/{id}/status` (`{order_id, status[, shipped_qty, shipped_at, shipment_no]}`) dan status komplain lewat `PATCH /v1/crm/complaints/{id}/status`. SCM tidak menegakkan header `Idempotency-Key` pada `production-requests`/`quality-complaints` — dedupe berdasarkan `order_id`/`complaint_id` di body.
 
-### 2.3 Dilayani mitra (usulan, perlu konfirmasi pemilik)
+### 2.3 Dilayani CRM untuk mitra
 
 | Pemilik | Method | Path | Pemanggil | Fungsi |
 |---|---|---|---|---|
-| CRM | GET | `/customers/{id}` | Keuangan | Data customer dan `credit_limit_minor` |
-| CRM | GET | `/sales-orders/{id}` | Keuangan | Detail sales order dan termin |
+| CRM | GET | `/customers/{customer_ref}` | belum ada pemanggil | Data customer dan `credit_limit_minor`; wajib kunci modul (`401` tanpa kunci) |
+| CRM | GET | `/sales-orders/{order_id}` | belum ada pemanggil | Detail sales order dan termin; wajib kunci modul (`401` tanpa kunci) |
 
-Dua baris di tabel ini belum final. Statusnya **usulan**; pemilik path harus mengonfirmasi sebelum implementasi. Jangan menganggapnya final hanya karena tercantum di sini. `PATCH /v1/manpower-requests/{request_code}/status` sudah dipindahkan ke §2.2a sebagai final karena sudah diterapkan dan dipakai uji kontrak.
+Keduanya sudah diimplementasikan dan dilindungi `get_calling_module`, jadi berstatus final sebagai permukaan CRM. Keuangan belum memanggilnya: `POST /v1/credit-checks` menerima `credit_limit_minor` dari CRM, sehingga Keuangan tidak perlu membaca master customer. Path tanpa `/v1` sengaja dipertahankan karena kontrak mitra menuliskannya begitu; CRM juga melayani versi ber-prefix `/v1`. `PATCH /v1/manpower-requests/{request_code}/status` sudah dipindahkan ke §2.2a sebagai final karena sudah diterapkan dan dipakai uji kontrak.
 
 ---
 
@@ -190,7 +190,7 @@ Bagian yang berubah: Subbab 1.1, 2.1, 2.3, 2.5, 2.6, dan 3.1.
 | C9 | Aging | disebut tanpa endpoint | `GET /v1/reports/aging`; bucket `0–30`, `31–60`, `61–90`, `>90` dari jatuh tempo |
 | C10 | Idempotency | hanya `sync_status` | tambahkan header `Idempotency-Key` pada semua mutasi uang dan antrean retry dengan key asli |
 | C11 | Database | 9 tabel, `invoice_id` sebagai referensi | tambahkan tabel referensi `credit_checks`, `customer_advances`, `credit_notes`; jangan menyimpan invoice/payment sebagai tabel CRM |
-| C12 | Pembatalan SO | masih pertanyaan terbuka | Final dua tahap: `POST /v1/sales-orders/{id}/cancel`. Tahap aman (DRAFT/CONFIRMED, tanpa DP, belum ke SCM, tanpa invoice) → `CANCELLED`. Tahap lanjut (sudah ada DP, belum invoice) memanggil `POST /v1/customer-advance-refunds` lalu `CANCELLED`; refund gagal → `409 REFUND_REQUIRED`. Ber-invoice → `409 INVOICE_EXISTS`, koreksi lewat `POST /v1/credit-notes`; produksi `SHIPPED` → `409 ALREADY_SHIPPED` |
+| C12 | Pembatalan SO | masih pertanyaan terbuka | Final dua tahap: `POST /v1/sales-orders/{id}/cancel`. Tahap aman (DRAFT/CONFIRMED, tanpa DP, belum ke SCM, tanpa invoice) → `CANCELLED`. Tahap lanjut (sudah ada DP, belum invoice) memanggil `POST /v1/customer-advance-refunds` lalu `CANCELLED`; refund gagal → `409 REFUND_REQUIRED`. Ber-invoice → `409 INVOICE_EXISTS`, koreksi lewat `POST /v1/credit-notes`; sudah dikirim ke SCM → `409 PRODUCTION_STARTED` |
 | C13 | Kalimat "endpoint masih usulan" | "Nama endpoint pada Tabel 2.2 masih bersifat usulan awal" | Path Keuangan (`/v1/credit-checks`, `/v1/customer-advances`, `/v1/invoices`, `/v1/credit-notes`, `/v1/reports/aging`) sudah final; `/v1/scm/production-requests`, `/v1/scm/quality-complaints`, `/v1/crm/complaints/{id}/status`, `/v1/scm/products`, dan `/v1/operasional/lembur` sudah final dan diimplementasikan di §2.2a; path SCM dan HRM lain tetap usulan |
 
 Teks sisipan untuk Subbab 2.6:

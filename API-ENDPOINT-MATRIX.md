@@ -34,6 +34,8 @@ Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penand
 | Quality complaint callback | `PATCH /v1/crm/complaints/{id}/status` | — (CRM hanya melayani `/v1/crm/complaints/{id}/status` untuk SCM; `PATCH /complaints/{id}` tanpa prefix adalah ubah status/prioritas oleh staf CRM, bukan callback) | — | — | — | — | Final |
 | Production request | `POST /v1/scm/production-requests`, `GET /v1/scm/production-requests/{id}` | `POST /production-requests`, `GET /production-requests/{id}` | `POST /api/scm/production-requests` (stale) | — | — | — | Final |
 | Product catalog | `GET /v1/scm/products`, `GET /v1/scm/products/{id}` | — | — | — | — | dipanggil CRM | Final |
+| Customer detail (compat) | `GET /customers/{customer_ref}` | `GET /customers/{customer_ref}` | — | — | — | belum ada pemanggil; wajib kunci modul | Final |
+| Sales order detail (compat) | `GET /sales-orders/{order_id}` | `GET /sales-orders/{order_id}` | — | — | — | belum ada pemanggil; wajib kunci modul | Final |
 | Sales order status | `PATCH /sales-orders/{id}/status` | `PATCH /sales-orders/{id}/status`; alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | — | — | — | dipanggil Keuangan; SCM memakai `/v1/crm/orders/{id}/status` | Final |
 | Sales order cancellation | `POST /v1/sales-orders/{id}/cancel` | `POST /v1/sales-orders/{id}/cancel` | — | — | — | — | Final (tahap aman langsung `CANCELLED`; tahap lanjut ber-DP memanggil `POST /v1/customer-advance-refunds`; ber-invoice `409 INVOICE_EXISTS`, sudah dikirim ke SCM `409 PRODUCTION_STARTED`) |
 | Employee directory | `GET /api/v1/external/employees`, `GET /api/v1/external/employees/{employee_code}` | — | — | `GET /api/v1/external/employees` | — | dipanggil CRM, SCM | Final |

@@ -201,7 +201,7 @@ Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{
 
 ### 3.1 Endpoint mitra yang dipanggil modul lain
 
-Path di bawah adalah path aktual yang sudah dipakai lintas divisi. Yang belum dipanggil ditandai **usulan/masa depan**; jangan dianggap final.
+Path di bawah adalah path aktual lintas divisi. Yang sudah diimplementasikan tetapi belum dipanggil ditandai **belum ada pemanggil**; yang belum diimplementasikan ditandai **usulan/masa depan** dan jangan dianggap final.
 
 | Pemilik | Method | Path | Pemanggil | Fungsi | Idempotency-Key |
 |---|---|---|---|---|---|
@@ -210,6 +210,8 @@ Path di bawah adalah path aktual yang sudah dipakai lintas divisi. Yang belum di
 | HRM | POST | `/api/v1/external/manpower-requests` | CRM, SCM | Ajukan permintaan tenaga kerja | `manpower-request:{request_code}` |
 | HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan; CRM mencocokkan `request_code` | — |
 | CRM | GET | `/v1/sales/komisi?periode=YYYY-MM` | HRM | Komisi sales untuk payroll; field `kode_karyawan`, `nama`, `total_komisi`, `jumlah_deal` | — |
+| CRM | GET | `/customers/{customer_ref}` | belum ada pemanggil | Data customer dan `credit_limit_minor`; wajib kunci modul (`401` tanpa kunci) | — |
+| CRM | GET | `/sales-orders/{order_id}` | belum ada pemanggil | Detail sales order dan termin; wajib kunci modul (`401` tanpa kunci) | — |
 | CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | HRM | Ubah status permintaan tenaga kerja; `status` ∈ `OPEN`/`CLOSED`/`FILLED`/`REJECTED`, `finance_reference` opsional | — |
 | CRM | PATCH | `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | SCM, Keuangan | Alias ber-prefix `/v1` dari `/sales-orders/{id}/status`; SCM memakai `/v1/crm/orders/{id}/status` | `sales-order-status:{sales_order_id}` |
 | CRM | PATCH | `/v1/crm/complaints/{id}/status` | SCM | Callback status komplain kualitas dari SCM (status SCM `RECEIVED`/`INVESTIGATING`/`RESOLVED` beserta `decision`) | — |
