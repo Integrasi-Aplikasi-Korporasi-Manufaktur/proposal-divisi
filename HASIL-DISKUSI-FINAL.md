@@ -238,7 +238,7 @@ Status internal tidak diganti. Kontrak memakai enum boundary berikut.
 
 | Objek | Status internal | Status boundary | Pemilik transisi |
 |---|---|---|---|
-| Payroll (HRM/Keuangan) | HRM: DRAFT → MENUNGGU_PEMBAYARAN → PAID; Keuangan: POSTED → PAID | `UNPAID` → `PAID` / `FAILED` | HRM di awal, Keuangan saat bayar |
+| Payroll (HRM/Keuangan) | HRM: DRAFT → SENT_TO_FINANCE → PAID; Keuangan: POSTED → PAID | `UNPAID` → `PAID` / `FAILED` | HRM di awal, Keuangan saat bayar |
 | Invoice (Keuangan) | ISSUED → PARTIALLY_PAID → PAID | `UNPAID` → `PARTIAL` → `PAID` | Keuangan |
 | Vendor bill (SCM/Keuangan) | MATCHED → UNPAID → PAID | `UNPAID` → `PAID` | Keuangan |
 | Sales order (CRM) | DRAFT → CONFIRMED → DIPRODUKSI → SIAP_KIRIM → DIKIRIM → SELESAI | `DRAFT` → `CONFIRMED` → `IN_PRODUCTION` → `READY_TO_SHIP` → `SHIPPED` → `COMPLETED` | CRM, SCM, Keuangan menurut tahap |

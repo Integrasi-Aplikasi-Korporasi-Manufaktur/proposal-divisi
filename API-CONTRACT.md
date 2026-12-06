@@ -243,7 +243,7 @@ Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_UR
   | Objek | Status internal | Status boundary |
   |---|---|---|
   | Invoice (Keuangan) | `ISSUED`, `PARTIALLY_PAID`, `PAID` | `UNPAID`, `PARTIAL`, `PAID` |
-  | Payroll batch (HRM/Keuangan) | HRM: `DRAFT`, `MENUNGGU_PEMBAYARAN`, `PAID`; Keuangan: `POSTED`, `PAID` | `UNPAID`, `PAID`, `FAILED` |
+  | Payroll batch (HRM/Keuangan) | HRM: `DRAFT`, `SENT_TO_FINANCE`, `PAID`; Keuangan: `POSTED`, `PAID` | `UNPAID`, `PAID`, `FAILED` |
   | Vendor bill (SCM/Keuangan) | `MATCHED`, `UNPAID`, `PAID` | `UNPAID`, `PAID` |
 
   `PARTIALLY_PAID` adalah status internal, bukan nilai callback; invoice memakai `PARTIAL`. `FAILED` dibaca dari data pembayaran, bukan status entitas. Callback payroll ke HRM menerima `REJECTED` sebagai alias `FAILED`; Keuangan hanya mengirim `UNPAID`/`PAID`. Rincian pemetaan juga ada di `HASIL-DISKUSI-FINAL.md` bagian 4.

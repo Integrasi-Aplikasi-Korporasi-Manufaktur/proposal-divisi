@@ -67,7 +67,7 @@ Temuan per divisi:
 
 `run_id`, `payroll_run_id`, dan `batch_code` adalah nilai bisnis yang sama untuk satu batch payroll; path tidak diubah (`GET /v1/payroll-accruals/{run_id}` dan callback `/api/v1/external/payroll/{batch_code}/payment-callback`).
 
-Nilai `PaymentStatus` pada callback wajib memakai enum boundary: invoice `ISSUED`/`PARTIALLY_PAID`/`PAID` → `UNPAID`/`PARTIAL`/`PAID`; payroll `DRAFT`/`MENUNGGU_PEMBAYARAN`/`POSTED`/`PAID` → `UNPAID`/`PAID`/`FAILED`; vendor bill `MATCHED`/`UNPAID`/`PAID` → `UNPAID`/`PAID`. `FAILED` dibaca dari data pembayaran, bukan status entitas; callback menulis `PARTIAL`, bukan `PARTIALLY_PAID`.
+Nilai `PaymentStatus` pada callback wajib memakai enum boundary: invoice `ISSUED`/`PARTIALLY_PAID`/`PAID` → `UNPAID`/`PARTIAL`/`PAID`; payroll `DRAFT`/`SENT_TO_FINANCE`/`POSTED`/`PAID` → `UNPAID`/`PAID`/`FAILED`; vendor bill `MATCHED`/`UNPAID`/`PAID` → `UNPAID`/`PAID`. `FAILED` dibaca dari data pembayaran, bukan status entitas; callback menulis `PARTIAL`, bukan `PARTIALLY_PAID`.
 
 ### 1.3 Idempotency key
 
@@ -205,7 +205,7 @@ Bagian yang berubah: Subbab 2.1.3, 2.4.1, 2.5.2, dan 3.3.
 |---|---|---|---|
 | H1 | Anggaran rekrutmen | "cek anggaran ke Keuangan" | `POST /v1/budget-reservations` dengan key `budget-reservation:{manpower_request_id}`; status `APPROVED`/`PENDING_APPROVAL`/`REJECTED` |
 | H2 | Payroll | `POST /v1/payroll/disbursement` | `POST /v1/payroll-accruals` dengan key `payroll-accrual:{payroll_run_id}:{period}`; cek status `GET /v1/payroll-accruals/{run_id}` |
-| H3 | Status batch | `DRAFT → MENUNGGU PEMBAYARAN → PAID` | internal tetap; boundary `UNPAID → PAID`/`FAILED`; Keuangan mencatat `POSTED`/`PAID` |
+| H3 | Status batch | `DRAFT → SENT_TO_FINANCE → PAID` | internal tetap; boundary `UNPAID → PAID`/`FAILED`; Keuangan mencatat `POSTED`/`PAID` |
 | H4 | PaymentStatus | hanya "status pembayaran gaji" | callback `POST /api/v1/external/payroll/{batch_code}/payment-callback` membawa `PaymentStatus`; `FAILED` tidak mengubah status `POSTED` |
 | H5 | Cost center | tidak eksplisit | HRM pemilik kode cost center; Keuangan memakainya sebagai dimensi jurnal, bukan master |
 | H6 | Total payroll | tidak ada aturan | total baris harus sama dengan total batch; selisih → `422 PAYROLL_TOTAL_MISMATCH` |

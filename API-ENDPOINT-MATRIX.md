@@ -118,7 +118,7 @@ Aturan: key sama + payload sama menghasilkan response lama; key sama + payload b
 | Objek | Status internal | Status boundary | Catatan |
 |---|---|---|---|
 | Invoice (Keuangan) | `ISSUED → PARTIALLY_PAID → PAID` | `UNPAID → PARTIAL → PAID` | Callback wajib memakai `PARTIAL`, bukan `PARTIALLY_PAID`; `OVERDUE` dihitung saat dibaca |
-| Payroll batch (HRM) | `DRAFT → MENUNGGU_PEMBAYARAN → PAID` | `UNPAID → PAID / FAILED` | Transisi awal oleh HRM, pelunasan oleh Keuangan; skema callback menerima `REJECTED` sebagai alias `FAILED` |
+| Payroll batch (HRM) | `DRAFT → SENT_TO_FINANCE → PAID` | `UNPAID → PAID / FAILED` | Transisi awal oleh HRM, pelunasan oleh Keuangan; skema callback menerima `REJECTED` sebagai alias `FAILED` |
 | Payroll (Keuangan) | `POSTED → PAID` | `UNPAID → PAID / FAILED` | `FAILED` dibaca dari data pembayaran, bukan status entitas; `FAILED` tidak mengubah `POSTED` |
 | Vendor bill (SCM/Keuangan) | `MATCHED → UNPAID → PAID` | `UNPAID → PAID` | Transisi oleh Keuangan |
 | Sales order (CRM) | `DRAFT → CONFIRMED → DIPRODUKSI → SIAP_KIRIM → DIKIRIM → SELESAI`; `DIBATALKAN` terminal | `DRAFT → CONFIRMED → IN_PRODUCTION → READY_TO_SHIP → SHIPPED → COMPLETED`; `CANCELLED` terminal | CRM (`DRAFT`, `CONFIRMED`, `CANCELLED`), SCM (`IN_PRODUCTION`, `READY_TO_SHIP`, `SHIPPED`), Keuangan (`COMPLETED`); `CANCELLED` tidak pernah dikirim sebagai callback |
