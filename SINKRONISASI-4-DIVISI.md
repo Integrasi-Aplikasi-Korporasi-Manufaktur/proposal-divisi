@@ -2,7 +2,7 @@
 
 **PT Panata Jaya Mandiri — Integrasi Aplikasi Korporasi**
 
-Status: hasil pemeriksaan 2026-11-22, diselaraskan 2026-12-06 (D16 pembatalan SO tahap lanjut, D17 komponen reservasi bahan). Sumber keputusan: `HASIL-DISKUSI-FINAL.md` dan `API-CONTRACT.md`. Sumber pembanding: Google Doc `1XNfHdPGx2OlD9iPZig0VLUuSHLe4BNqeEQFPQL01Mpw` dan `Proposal UAS IAK_Kelompok 7.pdf`.
+Status: hasil pemeriksaan 2026-11-22, diselaraskan 2026-12-09 (D16 pembatalan SO tahap lanjut, D17 komponen reservasi bahan, D18 gerbang approval manual 202 + key status SO per transisi). Sumber keputusan: `HASIL-DISKUSI-FINAL.md` dan `API-CONTRACT.md`. Sumber pembanding: Google Doc `1XNfHdPGx2OlD9iPZig0VLUuSHLe4BNqeEQFPQL01Mpw` dan `Proposal UAS IAK_Kelompok 7.pdf`.
 
 Dokumen ini menjawab satu pertanyaan: **bagian mana dari empat proposal yang sudah ada yang belum sama dengan keputusan final, dan teks apa yang harus dipakai sebagai gantinya.** Semua alur adalah asumsi simulasi praktikum.
 
@@ -88,6 +88,8 @@ Nilai `PaymentStatus` pada callback wajib memakai enum boundary: invoice `ISSUED
 | Payroll accrual | `payroll-accrual:{payroll_run_id}:{period}` |
 | Pembayaran | `payment:{reference_type}:{reference_id}` |
 | Persetujuan pembayaran | `payment-approve:{payment_id}` |
+| Status sales order | `sales-order-status:{sales_order_id}:{STATUS}` (`STATUS` = status boundary yang dikirim: `MATERIAL_READY`/`PRODUCED`/`SHIPPED`/`COMPLETED`; key sama hanya untuk retry transisi yang sama) |
+| Callback keputusan approval manual | `approval:{approval_id}:{status}` |
 | Period close | — (tanpa key) |
 | Permintaan tenaga kerja | `manpower-request:{request_code}` |
 | Production request | `production-request:{sales_order_id}` |
@@ -154,9 +156,11 @@ Aturan: key sama + payload sama → response lama; key sama + payload beda → `
 | CRM | PATCH | `/sales-orders/{id}/status` | SCM, Keuangan | Ubah status pesanan; alias `/v1/sales-orders/{id}/status` dan `/v1/crm/orders/{id}/status` (SCM memakai alias `/v1/crm/orders/{id}/status`) |
 | CRM | GET | `/v1/sales/komisi?periode=YYYY-MM` | HRM | Komisi sales untuk payroll |
 | HRM | GET | `/api/v1/external/employees` | CRM, SCM | Daftar karyawan; query `role`, `status`, `k3_valid` |
-| HRM | GET | `/api/v1/external/employees/{employee_code}` | CRM, SCM | Profil karyawan dan status K3 |
+| HRM | GET | `/api/v1/external/employees/{employee_code}` | belum ada pemanggil | Profil karyawan dan status K3 |
 | HRM | POST | `/api/v1/external/manpower-requests` | CRM, SCM | Ajukan permintaan tenaga kerja |
 | HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan |
+| Keuangan | GET | `/v1/dashboard` | HRM | Ringkasan dashboard Keuangan (scope `dashboard:read`); permukaan ekstra lintas divisi |
+| CRM, SCM, HRM | POST | `/api/v1/external/approvals/{id}` | Keuangan | Callback keputusan gerbang approval manual 202 (D18, `API-CONTRACT.md` §2.20); key `approval:{id}:{status}` |
 
 Path SCM untuk CRM memakai prefix `/v1/scm`. SCM mengirim status pesanan lewat `PATCH /v1/crm/orders/{id}/status` (`{order_id, status[, shipped_qty, shipped_at, shipment_no]}`) dan status komplain lewat `PATCH /v1/crm/complaints/{id}/status`. SCM tidak menegakkan header `Idempotency-Key` pada `production-requests`/`quality-complaints` — dedupe berdasarkan `order_id`/`complaint_id` di body.
 
@@ -350,4 +354,5 @@ Tidak ada. Dua item yang dulu terbuka sudah diputuskan final di `API-CONTRACT.md
 | Item | Keputusan final |
 |---|---|
 | Pembatalan sales order tahap lanjut | Refund DP `POST /v1/customer-advance-refunds`, koreksi invoice `POST /v1/credit-notes`, `CANCELLED` terminal milik CRM (D16) |
+| Gerbang approval manual (D18) | 12 kind mutasi uang lintas divisi membalas `202 PENDING` berisi `approval_id`; approve → posting asli + callback `POST /api/v1/external/approvals/{id}`, reject → tanpa posting. Budget preset (`422 BUDGET_INSUFFICIENT`) dan cap auto-approval tetap ada, tidak menggantikan approval manual |
 | Nominal `MaterialBudgetReservation` | Subtotal PO sebelum PPN (`Σ qty × unit_price_minor`), dilepas satu kali penuh saat vendor bill `MATCHED` atau konsumsi konsinyasi; cermin PO/GR durabel di tabel Keuangan |

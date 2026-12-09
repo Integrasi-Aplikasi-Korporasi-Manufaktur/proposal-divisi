@@ -36,13 +36,15 @@ Kolom divisi memuat method + path yang dipakai pada PDF final divisi itu. Penand
 | Product catalog | `GET /v1/scm/products`, `GET /v1/scm/products/{id}` | — | — | — | — | dipanggil CRM | Final |
 | Customer detail (compat) | `GET /customers/{customer_ref}` | `GET /customers/{customer_ref}` | — | — | — | belum ada pemanggil; wajib kunci modul | Final |
 | Sales order detail (compat) | `GET /sales-orders/{order_id}` | `GET /sales-orders/{order_id}` | — | — | — | belum ada pemanggil; wajib kunci modul | Final |
-| Sales order status | `PATCH /sales-orders/{id}/status` | `PATCH /sales-orders/{id}/status`; alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | — | — | — | dipanggil Keuangan; SCM memakai `/v1/crm/orders/{id}/status` | Final |
+| Sales order status | `PATCH /sales-orders/{id}/status` | `PATCH /sales-orders/{id}/status`; alias `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | — | — | — | dipanggil Keuangan; SCM memakai `/v1/crm/orders/{id}/status` | Final (key per transisi `sales-order-status:{sales_order_id}:{STATUS}`; key sama hanya untuk retry transisi yang sama) |
 | Sales order cancellation | `POST /v1/sales-orders/{id}/cancel` | `POST /v1/sales-orders/{id}/cancel` | — | — | — | — | Final (tahap aman langsung `CANCELLED`; tahap lanjut ber-DP memanggil `POST /v1/customer-advance-refunds`; ber-invoice `409 INVOICE_EXISTS`, sudah dikirim ke SCM `409 PRODUCTION_STARTED`) |
-| Employee directory | `GET /api/v1/external/employees`, `GET /api/v1/external/employees/{employee_code}` | — | — | `GET /api/v1/external/employees` | — | dipanggil CRM, SCM | Final |
+| Manual approval (D18) | `POST /api/v1/external/approvals/{id}` | — | — | — | — | callback Keuangan → CRM/SCM/HRM pemilik `kind` | Final (12 kind mutasi uang lintas divisi digerbang: endpoint pemicu membalas `202 PENDING` berisi `approval_id`; approve → posting asli + callback, reject → tanpa posting; `credit-checks`/`discounts/calculate`/`payments*`/GR di luar gerbang) |
+| Employee directory | `GET /api/v1/external/employees`, `GET /api/v1/external/employees/{employee_code}` | — | — | `GET /api/v1/external/employees` | — | daftar dipanggil CRM, SCM; `GET .../employees/{employee_code}` belum ada pemanggil (HRM mengimplementasikan; CRM/SCM memakai daftar) | Final |
 | Manpower request | `POST`, `GET` `/api/v1/external/manpower-requests` | — | — | `POST`, `GET` `/api/v1/external/manpower-requests` | — | dipanggil CRM, SCM | Final |
 | Manpower status | — | `PATCH /v1/manpower-requests/{request_code}/status` | — | — | — | belum ada pemanggil (HRM membaca status lewat GET miliknya) | Final |
 | Sales commission | `GET /v1/sales/komisi` | `GET /v1/sales/komisi` | — | — | — | dipanggil HRM | Final |
 | Overtime log | `GET /v1/operasional/lembur` | — | `GET /v1/operasional/lembur` | — | — | dipanggil HRM | Final |
+| Dashboard Keuangan | `GET /v1/dashboard` | — | — | — | — | dipanggil HRM (scope `dashboard:read`); permukaan ekstra lintas divisi | Final |
 
 Transkrip HRM tidak mencantumkan path konkret; path aktual HRM, CRM, dan SCM untuk integrasi non-Keuangan didokumentasikan di `API-CONTRACT.md` §3.1. Transkrip Keuangan sudah memakai path final untuk endpoint yang di-serve, tetapi tidak merinci `GET /v1/payroll-accruals/{run_id}`, `GET /v1/budgets/{cost_center}/remaining`, dan `GET /v1/reports/aging` pada tabel endpointnya.
 
@@ -53,7 +55,7 @@ Transkrip HRM tidak mencantumkan path konkret; path aktual HRM, CRM, dan SCM unt
 | Endpoint | Method | Pemanggil | Penerima | Key | Fungsi |
 |---|---|---|---|---|---|
 | `/oauth/token` | POST | semua mitra | Keuangan | — | Tukar kredensial demo menjadi token |
-| `/v1/discounts/calculate` | POST | CRM | Keuangan | — | Hitung diskon quotation per item |
+| `/v1/discounts/calculate` | POST | CRM (scope `ar:write`) | Keuangan | — | Hitung diskon quotation per item (stateless, di luar gerbang approval manual) |
 | `/v1/journal-entries` | GET | internal | Keuangan | — | Daftar jurnal dengan filter periode/akun |
 | `/v1/journal-entries/{entry_id}` | GET | internal | Keuangan | — | Detail satu jurnal |
 | `/v1/vendor-debit-notes` | POST | SCM | Keuangan | `vendor-debit-note:{complaint_id}` | Terbitkan klaim balik `VendorDebitNote`; callback ke SCM lewat baris berikut |
@@ -63,17 +65,19 @@ Transkrip HRM tidak mencantumkan path konkret; path aktual HRM, CRM, dan SCM unt
 | `/v1/periods/{period}/reopen` | POST | internal | Keuangan | — | Buka buku dengan `approval_ref` |
 | `/v1/reports/profit-loss` | GET | internal | Keuangan | — | Laba rugi dari jurnal |
 | `/v1/reports/balance-sheet` | GET | internal | Keuangan | — | Neraca dari jurnal |
-| `/v1/reports/aging` | GET | CRM | Keuangan | — | Ringkasan per customer per bucket |
+| `/v1/reports/aging` | GET | CRM (scope `ar:write`) | Keuangan | — | Ringkasan per customer per bucket |
 | `/v1/reports/budget` | GET | SCM | Keuangan | — | Sisa anggaran per cost center |
 | `/v1/payroll-accruals/{run_id}` | GET | HRM | Keuangan | — | Cek status accrual |
+| `/v1/dashboard` | GET | HRM (scope `dashboard:read`) | Keuangan | — | Ringkasan dashboard Keuangan; permukaan ekstra lintas divisi |
 | `/v1/budgets/{cost_center}/remaining` | GET | SCM, HRM | Keuangan | — | Sisa anggaran untuk blokir pengiriman |
 | `/api/v1/external/payroll/{batch_code}/payment-callback` | POST | Keuangan | HRM | `payroll-payment:{payment_id}` | Kirim `PaymentStatus` payroll |
-| `/sales-orders/{id}/status` | PATCH | Keuangan | CRM | `sales-order-status:{sales_order_id}` | Ubah status menjadi `COMPLETED` saat invoice lunas |
+| `/sales-orders/{id}/status` | PATCH | Keuangan | CRM | `sales-order-status:{sales_order_id}:{status}` | Ubah status menjadi `COMPLETED` saat invoice lunas; key per transisi |
 | `/api/v1/external/invoices/{invoice_no}/payment-callback` | POST | Keuangan | CRM | `invoice:{sales_order_id}:created` atau `invoice:{sales_order_id}:payment:{payment_id}` | Kirim `PaymentStatus` invoice |
 | `/api/v1/external/vendor-bills/{bill_no}/status` | POST | Keuangan | SCM | `vendor-bill:{bill_no}:created` atau `vendor-bill:{bill_no}:payment:{payment_id}` | Kirim status pelunasan tagihan |
 | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | POST | Keuangan | SCM | `vendor-debit-note:{complaint_id}` | Kirim klaim balik `VendorDebitNote` |
+| `/api/v1/external/approvals/{id}` | POST | Keuangan | CRM, SCM, HRM (mitra pemilik `kind`) | `approval:{id}:{status}` | Callback keputusan gerbang approval manual (D18) |
 
-Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created` atau `invoice:{sales_order_id}:payment:{payment_id}` untuk invoice, `payroll-payment:{payment_id}` untuk payroll, dan `vendor-bill:{bill_no}:created` atau `vendor-bill:{bill_no}:payment:{payment_id}` untuk vendor bill. Key yang sama tidak boleh dipakai untuk dua event dengan payload berbeda. `PATCH /sales-orders/{id}/status` memakai key antrean `sales-order-status:{sales_order_id}` agar retry tidak menumpuk. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM. Catatan implementasi: PATCH diantrekan setiap invoice mencapai `PAID`, setelah payment-callback; CRM menolak `409` bila order belum `SHIPPED` atau `invoice_id` belum tercatat, dan antrean me-retry. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` agar dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada callback HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
+Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created` atau `invoice:{sales_order_id}:payment:{payment_id}` untuk invoice, `payroll-payment:{payment_id}` untuk payroll, dan `vendor-bill:{bill_no}:created` atau `vendor-bill:{bill_no}:payment:{payment_id}` untuk vendor bill. Key yang sama tidak boleh dipakai untuk dua event dengan payload berbeda. `PATCH /sales-orders/{id}/status` memakai key per transisi `sales-order-status:{sales_order_id}:{status}` (`{status}` = status boundary yang dikirim: `MATERIAL_READY`/`PRODUCED`/`SHIPPED`/`COMPLETED`); key sama hanya untuk retry transisi yang sama. Path `/sales-orders/{id}/status` sengaja tanpa `/v1` karena itu path milik CRM. Catatan implementasi: PATCH diantrekan setiap invoice mencapai `PAID`, setelah payment-callback; CRM menolak `409` bila order belum `SHIPPED` atau `invoice_id` belum tercatat, dan antrean me-retry. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` agar dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada callback HRM diisi nilai `run_id`/`payroll_run_id` yang sama. Callback keputusan approval manual (D18) memakai key `approval:{id}:{status}`.
 
 ---
 
@@ -99,7 +103,7 @@ Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created`
 | 14 | Pembayaran | `payment:{reference_type}:{reference_id}` | `POST /v1/payments` |
 | 15 | Persetujuan pembayaran | `payment-approve:{payment_id}` | `POST /v1/payments/{payment_id}/approve` |
 | 16 | Period close | — (tanpa key) | `POST /v1/periods/{period}/close` |
-| 17 | Status sales order | `sales-order-status:{sales_order_id}` | `PATCH /sales-orders/{id}/status` |
+| 17 | Status sales order | `sales-order-status:{sales_order_id}:{status}` | `PATCH /sales-orders/{id}/status` |
 | 18 | Callback invoice — invoice terbit/DP dipakai | `invoice:{sales_order_id}:created` | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` |
 | 19 | Callback invoice — pembayaran | `invoice:{sales_order_id}:payment:{payment_id}` | `POST /api/v1/external/invoices/{invoice_no}/payment-callback` |
 | 20 | Callback payroll — pembayaran | `payroll-payment:{payment_id}` | `POST /api/v1/external/payroll/{batch_code}/payment-callback` |
@@ -108,6 +112,7 @@ Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created`
 | 23 | Permintaan tenaga kerja | `manpower-request:{request_code}` | `POST /api/v1/external/manpower-requests` |
 | 24 | Production request | `production-request:{sales_order_id}` | `POST /v1/scm/production-requests` |
 | 25 | Quality complaint | `quality-complaint:{complaint_id}` | `POST /v1/scm/quality-complaints` |
+| 26 | Callback keputusan approval manual | `approval:{approval_id}:{status}` | `POST /api/v1/external/approvals/{id}` (CRM, SCM, HRM) |
 
 Aturan: key sama + payload sama menghasilkan response lama; key sama + payload beda ditolak `409`. Callback yang gagal masuk antrean retry dengan key asli. Pengecualian aktual: SCM tidak menegakkan header `Idempotency-Key` pada `production-requests`/`quality-complaints` (dedupe berdasarkan `order_id`/`complaint_id` di body, tanpa `409`), dan key `manpower-request` memakai identifier pemanggil (CRM: `request_code` CRM; SCM: id internal SCM).
 
