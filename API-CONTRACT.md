@@ -155,6 +155,8 @@ Respons `201`: `payment_id`, `status` `PENDING`, `maker`, `amount_minor`, `curre
 
 Tanpa body. Checker diambil dari token; `maker == checker` → `422 SELF_APPROVAL`; status bukan `PENDING` → `409 PAYMENT_NOT_PENDING`. Respons `200`: `status` `PAID`, `checker`, `reference_status`, `journal_entry_id`. Jurnal menyesuaikan tipe: invoice `Dr Kas / Cr Piutang`; vendor bill `Dr Utang Usaha / Cr Kas`; payroll net `Dr Utang Gaji / Cr Kas`; remitansi `Dr Utang PPh 21` atau `Dr Utang BPJS / Cr Kas`. Key `payment-approve:{payment_id}`. Callback CRM/HRM memakai key asli peristiwa; status boundary `UNPAID`/`PARTIAL`/`PAID`.
 
+Pembayaran di atas Rp100.000.000 (`amount_minor > 10000000000`) butuh dua tingkat approval (D08): approve pertama oleh checker yang berbeda dari maker mencatat `first_checker`/`first_approved_at`, status tetap `PENDING`, dan respons `200` berisi `status` `PENDING`, `approval_level` 1, `requires_second_approval` `true`, dan `first_checker`; belum ada jurnal atau callback pada tingkat ini. Approve kedua harus dilakukan client yang berbeda dari maker **dan** dari checker pertama (checker kedua sama dengan checker pertama → `422 SELF_APPROVAL`), memakai key berbeda `payment-approve:{payment_id}:2`, lalu pembayaran lolos seperti approval biasa (`status` `PAID`, `approval_level` 2, `requires_second_approval` `false`).
+
 ### 2.8 `POST /v1/periods/{period}/close`
 
 Periode format `YYYY-MM`; baru boleh ditutup mulai tanggal 6 bulan berikutnya (tanggal 5 masih ditolak), selain itu `422 PERIOD_CLOSE_TOO_EARLY`. Idempoten: periode yang sudah `CLOSED` mengembalikan response tersimpan tanpa audit baru. Respons `200`: `period`, `status` `CLOSED`, `closed_at`, `closed_by`. Audit `period.close`. Mutasi uang pada periode `CLOSED` → `422 PERIOD_CLOSED`.
@@ -446,7 +448,7 @@ Semua mutasi uang lintas divisi dari CRM/SCM/HRM wajib persetujuan manual Keuang
 | `PAYROLL_ACCRUAL` | `POST /v1/payroll-accruals` | HRM |
 | `BUDGET_RESERVATION` | `POST /v1/budget-reservations` | HRM |
 
-Di luar gerbang: `POST /v1/credit-checks` dan `POST /v1/discounts/calculate` (stateless, tanpa efek uang); `POST /v1/payments*` (maker–checker terpisah, D08); `GET /v1/goods-receipts` tidak digerbang karena GR tidak memicu utang — PO yang mengikat komitmen. Endpoint baca lain juga tidak digerbang.
+Di luar gerbang: `POST /v1/credit-checks` dan `POST /v1/discounts/calculate` (stateless, tanpa efek uang); `POST /v1/payments*` (maker–checker terpisah, D08); `POST /v1/goods-receipts` tidak digerbang karena GR tidak memicu utang — PO yang mengikat komitmen. Endpoint baca lain juga tidak digerbang.
 
 Respons `202` saat permintaan masuk antrean (body persis `_body(..., with_request=False)` di `Keuangan-Manufaktur/src/features/approval/repository.py`; perhatikan field `request` tidak ikut pada respons 202):
 
@@ -470,7 +472,9 @@ Respons `202` saat permintaan masuk antrean (body persis `_body(..., with_reques
 }
 ```
 
-Kiriman ulang dengan `Idempotency-Key` dan payload yang sama mengembalikan status terakhir permintaan itu: masih `PENDING` → `202` dengan body yang sama; sudah `APPROVED` → respons posting asli; sudah `REJECTED` → `422 APPROVAL_REJECTED` berisi alasan penolakan. Key yang sama dengan payload berbeda → `409 IDEMPOTENCY_CONFLICT`.
+Kiriman ulang dengan `Idempotency-Key` dan payload yang sama mengembalikan status terakhir permintaan itu: masih `PENDING` → `202` dengan body yang sama; sudah `APPROVED` → respons posting asli. Key yang sama dengan payload berbeda → `409 IDEMPOTENCY_CONFLICT`, selama attempt terakhir belum `REJECTED`.
+
+Pengajuan ulang sesudah `REJECTED` memakai `Idempotency-Key` yang sama: Keuangan membuat baris approval baru (attempt berikutnya) untuk key itu dan membalas `202` baru. Alasan penolakan attempt sebelumnya tetap tersimpan di barisnya dan di callback keputusan. Aturan `409` untuk payload berbeda tidak berlaku terhadap attempt yang sudah `REJECTED`, sehingga payload boleh diperbaiki pada pengajuan ulang. Pengajuan ulang adalah tindakan eksplisit pemanggil (petugas mengirim ulang), bukan retry otomatis dari antrean callback.
 
 - **Disetujui**: posting asli dieksekusi dengan payload yang tersimpan, hasilnya disimpan sebagai `result`, lalu callback keputusan dikirim ke mitra pemilik `kind`.
 - **Ditolak**: tidak ada posting sama sekali; callback keputusan tetap dikirim dengan `reason` penolakan.
