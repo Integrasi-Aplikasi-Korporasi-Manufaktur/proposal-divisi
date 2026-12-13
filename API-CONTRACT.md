@@ -48,7 +48,7 @@ Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-A
 | POST | `/v1/payroll-accruals` | HRM | Posting beban gaji per cost center | `payroll-accrual:{payroll_run_id}:{period}` |
 | GET | `/v1/payroll-accruals/{run_id}` | HRM | Cek status accrual | — |
 | GET | `/v1/budgets/{cost_center}/remaining` | HRM, SCM | Sisa anggaran per cost center; SCM memanggilnya sebelum `POST /v1/purchase-orders` | — |
-| POST | `/v1/payments` | internal (maker) | Buat pembayaran vendor/payroll/customer | `payment:{reference_type}:{reference_id}` |
+| POST | `/v1/payments` | internal (maker) | Buat pembayaran vendor/payroll/customer | `payment:{reference_type}:{reference_id}:{seq}` |
 | POST | `/v1/payments/{payment_id}/approve` | internal (checker) | Setujui pembayaran | `payment-approve:{payment_id}` |
 | POST | `/v1/periods/{period}/close` | internal | Tutup buku, paling cepat tanggal 6 bulan berikutnya | — (tanpa key) |
 | POST | `/v1/periods/{period}/reopen` | internal | Buka buku dengan `approval_ref` | — |
@@ -76,7 +76,7 @@ Catatan: `run_id`, `payroll_run_id`, dan `batch_code` adalah nilai bisnis yang s
 }
 ```
 
-Respons `201`: `invoice_id`, `invoice_no` (`INV-{sales_order_id}`), `status` (`ISSUED`/`PARTIALLY_PAID`/`PAID`), `due_date`, `currency` `IDR`, `subtotal_minor`, `tax_minor` (11% bulat ke bawah), `total_minor`, `advance_applied_minor`, `receivable_minor`, `journal_entry_id`, `items`. Jurnal `Dr Piutang (receivable) / Dr CustomerAdvance (jika ada) / Cr Pendapatan / Cr PPN Keluar`. `advance_applied_minor = min(sisa DP, total_minor)`; DP dipotong dari total bruto, bukan dari dasar PPN. Callback CRM `PARTIAL`/`PAID` dikirim saat invoice dibuat bila DP dipakai. Key `invoice:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah berinvoice → `409 INVOICE_EXISTS`; header hilang → `400 IDEMPOTENCY_KEY_REQUIRED`; DP milik customer lain → `422 ADVANCE_CUSTOMER_MISMATCH`.
+Respons `201`: `invoice_id`, `invoice_no` (`INV-{sales_order_id}`), `status` (`ISSUED`/`PARTIALLY_PAID`/`PAID`), `due_date`, `currency` `IDR`, `subtotal_minor`, `tax_minor` (11% bulat ke bawah), `total_minor`, `advance_applied_minor`, `receivable_minor`, `journal_entry_id`, `items`. Jurnal `Dr Piutang (receivable) / Dr CustomerAdvance (jika ada) / Cr Pendapatan / Cr PPN Keluar`. `advance_applied_minor = min(sisa DP, total_minor)`; DP dipotong dari total bruto, bukan dari dasar PPN. Callback CRM `created` (`invoice:{sales_order_id}:created`) dikirim bila DP terpakai — saat invoice diterbitkan (`PARTIAL`, atau `PAID` bila DP menutup seluruh tagihan) atau saat DP datang sesudah invoice terbit dan langsung diterapkan. Invoice tanpa DP tidak memicu callback: CRM selaku pemanggil sudah menerima rincian invoice dari respons sinkron endpoint ini, dan dari `result` callback approval bila digerbang (§2.20). Syarat SO `SHIPPED` dan lolos credit-check ditegakkan CRM, bukan Keuangan: CRM menerima status produksi dari SCM, menjalankan credit-check ulang, baru memanggil endpoint ini; Keuangan tidak membaca status SO di CRM dan tidak menegakkan kedua syarat itu. Key `invoice:{sales_order_id}`; key sama payload beda → `409 IDEMPOTENCY_CONFLICT`; sales order sudah berinvoice → `409 INVOICE_EXISTS`; header hilang → `400 IDEMPOTENCY_KEY_REQUIRED`; DP milik customer lain → `422 ADVANCE_CUSTOMER_MISMATCH`.
 
 ### 2.2 Payload `POST /v1/credit-checks`
 
@@ -149,7 +149,7 @@ Query `as_of` (ISO date, default hari ini). Respons: `buckets_minor` dan `custom
 }
 ```
 
-Respons `201`: `payment_id`, `status` `PENDING`, `maker`, `amount_minor`, `currency`. Key `payment:{reference_type}:{reference_id}`. `reference_type` yang didukung: `INVOICE`, `VENDOR_BILL`, `PAYROLL`, `PAYROLL_PPH21`, `PAYROLL_BPJS`; tipe lain → `422 REFERENCE_TYPE_UNSUPPORTED`. Untuk `PAYROLL_PPH21`/`PAYROLL_BPJS`, `reference_id` adalah `run_id` payroll. Melebihi sisa kewajiban → `422 PAYMENT_EXCEEDS_RECEIVABLE`.
+Respons `201`: `payment_id`, `status` `PENDING`, `maker`, `amount_minor`, `currency`. Key `payment:{reference_type}:{reference_id}:{seq}` — `{seq}` nomor urut pembayaran ke referensi yang sama, mulai `1`. Pola bisnis B2B manufaktur: satu pembayaran penuh per invoice; DP 30% adalah tahap sebelum invoice, bukan cicilan pasca-invoice. `{seq}` hanya naik bila customer membayar kurang dari sisa tagihan sehingga perlu pembayaran kedua ke invoice yang sama (nominal sama dengan `{seq}` yang sama tetap replay). `reference_type` yang didukung: `INVOICE`, `VENDOR_BILL`, `PAYROLL`, `PAYROLL_PPH21`, `PAYROLL_BPJS`; tipe lain → `422 REFERENCE_TYPE_UNSUPPORTED`. Untuk `PAYROLL_PPH21`/`PAYROLL_BPJS`, `reference_id` adalah `run_id` payroll. Melebihi sisa kewajiban → `422 PAYMENT_EXCEEDS_RECEIVABLE`.
 
 ### 2.7 `POST /v1/payments/{payment_id}/approve`
 
@@ -182,7 +182,7 @@ Body `{"approval_ref": "..."}`. Periode harus `CLOSED`, selain itu `409 PERIOD_N
 | SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Bearer/API key sesuai konfigurasi SCM | Kirim VendorDebitNote hasil komplain kualitas |
 | CRM, SCM, HRM | POST | `/api/v1/external/approvals/{id}` | Bearer/API key sesuai konfigurasi mitra pemilik `kind` | Callback keputusan gerbang approval manual (§2.20) ke mitra pemilik `kind`, dengan key `approval:{id}:{status}` |
 
-Key callback per peristiwa: `invoice:{sales_order_id}:created` saat invoice diterbitkan (termasuk saat DP langsung dipakai) atau `invoice:{sales_order_id}:payment:{payment_id}` saat approval pembayaran; `payroll-payment:{payment_id}`; `vendor-bill:{bill_no}:created` saat bill dibuat atau `vendor-bill:{bill_no}:payment:{payment_id}` saat pelunasan. Key yang sama dipakai ulang hanya untuk retry payload yang sama.
+Key callback per peristiwa: `invoice:{sales_order_id}:created` saat invoice diterbitkan dengan DP terpakai atau saat DP sesudah invoice terbit langsung diterapkan (§2.1) atau `invoice:{sales_order_id}:payment:{payment_id}` saat approval pembayaran; `payroll-payment:{payment_id}`; `vendor-bill:{bill_no}:created` saat bill dibuat atau `vendor-bill:{bill_no}:payment:{payment_id}` saat pelunasan. Key yang sama dipakai ulang hanya untuk retry payload yang sama.
 
 Catatan implementasi: `PATCH /sales-orders/{id}/status` dipanggil setiap invoice mencapai `PAID` (approval pembayaran atau DP yang menutup seluruh tagihan), setelah payment-callback, dengan body `{"status":"COMPLETED"}` dan key antrean `sales-order-status:{sales_order_id}:{status}` — `{status}` adalah status boundary yang dikirim pada transisi itu (`MATERIAL_READY`/`PRODUCED`/`SHIPPED` dari SCM, `COMPLETED` dari Keuangan). Key sama hanya untuk retry transisi yang sama; transisi berbeda pada SO yang sama memakai key berbeda sehingga tidak tertukar di antrean. CRM hanya menerima transisi `SHIPPED → COMPLETED` dan menolak `409` bila `invoice_id` belum tercatat; antrean me-retry semua respons non-2xx, termasuk `401`/`403`. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` milik CRM supaya key dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada path HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
 
@@ -450,6 +450,8 @@ Semua mutasi uang lintas divisi dari CRM/SCM/HRM wajib persetujuan manual Keuang
 
 Di luar gerbang: `POST /v1/credit-checks` dan `POST /v1/discounts/calculate` (stateless, tanpa efek uang); `POST /v1/payments*` (maker–checker terpisah, D08); `POST /v1/goods-receipts` tidak digerbang karena GR tidak memicu utang — PO yang mengikat komitmen. Endpoint baca lain juga tidak digerbang.
 
+Untuk demo, `MANUAL_APPROVAL_KINDS=ALL` di Keuangan direkomendasikan: setiap mutasi uang dari CRM/SCM/HRM masuk antrean yang terlihat di dashboard Keuangan (`GET /v1/approvals`, halaman Persetujuan), keputusan posting asli dikembalikan ke mitra pemilik `kind` lewat `POST /api/v1/external/approvals/{id}` — keberhasilan alur terlihat di web tanpa membaca log backend. Tanpa gerbang, endpoint mitra memposting langsung dan tidak ada jejak visual di Keuangan.
+
 Respons `202` saat permintaan masuk antrean (body persis `_body(..., with_request=False)` di `Keuangan-Manufaktur/src/features/approval/repository.py`; perhatikan field `request` tidak ikut pada respons 202):
 
 ```json
@@ -460,7 +462,7 @@ Respons `202` saat permintaan masuk antrean (body persis `_body(..., with_reques
   "target": "CRM",
   "status": "PENDING",
   "requester": "crm-kel7",
-  "reference": "INV-SO-1001",
+  "reference": "SO-1001",
   "amount_minor": 11100000,
   "currency": "IDR",
   "submitted_at": "2026-12-06T08:46:18Z",
@@ -485,7 +487,7 @@ Callback keputusan memakai `POST /api/v1/external/approvals/{id}` pada mitra pem
 {
   "approval_id": 1,
   "kind": "INVOICE",
-  "reference": "INV-SO-1001",
+  "reference": "SO-1001",
   "status": "APPROVED",
   "reason": null,
   "decided_by": "finance-manager",

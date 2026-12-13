@@ -86,7 +86,7 @@ Nilai `PaymentStatus` pada callback wajib memakai enum boundary: invoice `ISSUED
 | Material consumption | `material-consumption:{consumption_id}` |
 | Production cost | `production-cost:{order_code}` |
 | Payroll accrual | `payroll-accrual:{payroll_run_id}:{period}` |
-| Pembayaran | `payment:{reference_type}:{reference_id}` |
+| Pembayaran | `payment:{reference_type}:{reference_id}:{seq}` |
 | Persetujuan pembayaran | `payment-approve:{payment_id}` |
 | Status sales order | `sales-order-status:{sales_order_id}:{STATUS}` (`STATUS` = status boundary yang dikirim: `MATERIAL_READY`/`PRODUCED`/`SHIPPED`/`COMPLETED`; key sama hanya untuk retry transisi yang sama) |
 | Callback keputusan approval manual | `approval:{approval_id}:{status}` |

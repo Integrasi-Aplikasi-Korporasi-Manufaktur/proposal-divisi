@@ -59,7 +59,7 @@ Transkrip HRM tidak mencantumkan path konkret; path aktual HRM, CRM, dan SCM unt
 | `/v1/journal-entries` | GET | internal | Keuangan | — | Daftar jurnal dengan filter periode/akun |
 | `/v1/journal-entries/{entry_id}` | GET | internal | Keuangan | — | Detail satu jurnal |
 | `/v1/vendor-debit-notes` | POST | SCM | Keuangan | `vendor-debit-note:{complaint_id}` | Terbitkan klaim balik `VendorDebitNote`; callback ke SCM lewat baris berikut |
-| `/v1/payments` | POST | internal (maker) | Keuangan | `payment:{reference_type}:{reference_id}` | Buat pembayaran |
+| `/v1/payments` | POST | internal (maker) | Keuangan | `payment:{reference_type}:{reference_id}:{seq}` | Buat pembayaran |
 | `/v1/payments/{payment_id}/approve` | POST | internal (checker) | Keuangan | `payment-approve:{payment_id}` | Setujui pembayaran |
 | `/v1/periods/{period}/close` | POST | internal | Keuangan | — (tanpa key) | Tutup buku periode |
 | `/v1/periods/{period}/reopen` | POST | internal | Keuangan | — | Buka buku dengan `approval_ref` |
@@ -100,7 +100,7 @@ Untuk callback, key harus unik per peristiwa: `invoice:{sales_order_id}:created`
 | 11 | Material consumption | `material-consumption:{consumption_id}` | `POST /v1/material-consumptions` |
 | 12 | Production cost | `production-cost:{order_code}` | `POST /v1/production-costs` |
 | 13 | Payroll accrual | `payroll-accrual:{payroll_run_id}:{period}` | `POST /v1/payroll-accruals` |
-| 14 | Pembayaran | `payment:{reference_type}:{reference_id}` | `POST /v1/payments` |
+| 14 | Pembayaran | `payment:{reference_type}:{reference_id}:{seq}` | `POST /v1/payments` |
 | 15 | Persetujuan pembayaran | `payment-approve:{payment_id}` | `POST /v1/payments/{payment_id}/approve` |
 | 16 | Period close | — (tanpa key) | `POST /v1/periods/{period}/close` |
 | 17 | Status sales order | `sales-order-status:{sales_order_id}:{status}` | `PATCH /sales-orders/{id}/status` |
