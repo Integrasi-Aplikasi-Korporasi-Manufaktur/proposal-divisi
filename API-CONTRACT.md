@@ -462,7 +462,7 @@ Respons `202` saat permintaan masuk antrean (body persis `_body(..., with_reques
   "target": "CRM",
   "status": "PENDING",
   "requester": "crm-kel7",
-  "reference": "INV-SO-1001",
+  "reference": "SO-1001",
   "amount_minor": 11100000,
   "currency": "IDR",
   "submitted_at": "2026-12-06T08:46:18Z",
@@ -487,7 +487,7 @@ Callback keputusan memakai `POST /api/v1/external/approvals/{id}` pada mitra pem
 {
   "approval_id": 1,
   "kind": "INVOICE",
-  "reference": "INV-SO-1001",
+  "reference": "SO-1001",
   "status": "APPROVED",
   "reason": null,
   "decided_by": "finance-manager",
