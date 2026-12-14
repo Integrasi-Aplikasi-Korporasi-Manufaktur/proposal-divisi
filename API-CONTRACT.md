@@ -27,11 +27,11 @@ Dokumen ini merangkum **apa yang bisa dilakukan modul Keuangan** dan **endpoint 
 
 ## 2. Endpoint yang di-serve Keuangan
 
-Semua path di bawah berada di belakang `Authorization: Bearer <token>` atau `X-API-Key` kecuali `/oauth/token`.
+Semua path di bawah berada di belakang `Authorization: Bearer <token>` kecuali `/oauth/token`, kecuali pengecualian stream pada catatan di bawah. Token diterbitkan repo pemilik path lewat `POST /oauth/token` dengan body JSON `{client_id, client_secret, grant_type}`; `grant_type` wajib `client_credentials` (selain itu `400`). Respons: `{access_token, token_type: "Bearer", expires_in: 3600, scope}`. Kredensial client salah → `401`; body error mengikuti envelope §4. Token opaque, disimpan penerbit sebagai hash SHA-256 di DB dengan expiry 3600 detik, tanpa refresh token; client menukar `client_secret` lagi saat token kedaluwarsa atau ditolak `401`. Scope per client ditegakkan penerbit (`403` bila kurang). Pengecualian satu-satunya: `GET /v1/approvals/stream` menerima token lewat query `?token=` karena EventSource tidak dapat mengirim header (§2.20).
 
 | Method | Path | Pemanggil | Fungsi | Idempotency-Key |
 |---|---|---|---|---|
-| POST | `/oauth/token` | semua mitra | Tukar client ID/secret demo jadi token | — |
+| POST | `/oauth/token` | semua mitra | Tukar `client_id`/`client_secret` + `grant_type: client_credentials` jadi Bearer token (TTL 3600 detik) | — |
 | POST | `/v1/budget-reservations` | HRM | Reservasi komitmen gaji per cost center dan periode | `budget-reservation:{manpower_request_id}` |
 | POST | `/v1/material-budget-reservations` | SCM | Reservasi anggaran bahan saat PO dibuat; SCM aktual tidak memanggil endpoint ini terpisah — reservasi terjadi lewat `POST /v1/purchase-orders` (§2.12) | `material-budget:{po_code}` |
 | POST | `/v1/credit-checks` | CRM | Hitung `exposure = invoice belum lunas + nilai SO baru` | `credit-check:{sales_order_id}` |
@@ -136,7 +136,7 @@ Respons `201`: `credit_note_id`, `tax_minor` (11%), `total_minor`, `receivable_m
 
 ### 2.5 `GET /v1/reports/aging`
 
-Query `as_of` (ISO date, default hari ini). Respons: `buckets_minor` dan `customers[]` dengan `buckets_minor`, `overdue_minor`, `outstanding_minor`. Bucket dihitung dari `due_date`: `0-30`, `31-60`, `61-90`, `>90`; `OVERDUE` dihitung saat dibaca, bukan status tersimpan. Token/API key CRM pemanggil wajib punya scope `ar:write`; scope kurang → `403`.
+Query `as_of` (ISO date, default hari ini). Respons: `buckets_minor` dan `customers[]` dengan `buckets_minor`, `overdue_minor`, `outstanding_minor`. Bucket dihitung dari `due_date`: `0-30`, `31-60`, `61-90`, `>90`; `OVERDUE` dihitung saat dibaca, bukan status tersimpan. Bearer token CRM pemanggil wajib punya scope `ar:write`; scope kurang → `403`.
 
 ### 2.6 Payload `POST /v1/payments`
 
@@ -176,15 +176,15 @@ Body `{"approval_ref": "..."}`. Periode harus `CLOSED`, selain itu `409 PERIOD_N
 | Mitra | Method | Path | Auth | Fungsi |
 |---|---|---|---|---|
 | HRM | POST | `/api/v1/external/payroll/{batch_code}/payment-callback` | Bearer OAuth client `kel2_keuangan` | Kirim `PaymentStatus` payroll |
-| CRM | PATCH | `/sales-orders/{id}/status` | API key atau Bearer sesuai konfigurasi CRM | Ubah status jadi `COMPLETED` saat invoice lunas |
-| CRM | POST | `/api/v1/external/invoices/{invoice_no}/payment-callback` | API key atau Bearer sesuai konfigurasi CRM | Kirim `PaymentStatus` invoice |
-| SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Bearer/API key sesuai konfigurasi SCM | Kirim status pelunasan tagihan |
-| SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Bearer/API key sesuai konfigurasi SCM | Kirim VendorDebitNote hasil komplain kualitas |
-| CRM, SCM, HRM | POST | `/api/v1/external/approvals/{id}` | Bearer/API key sesuai konfigurasi mitra pemilik `kind` | Callback keputusan gerbang approval manual (§2.20) ke mitra pemilik `kind`, dengan key `approval:{id}:{status}` |
+| CRM | PATCH | `/sales-orders/{id}/status` | Bearer token OAuth client Keuangan di CRM | Ubah status jadi `COMPLETED` saat invoice lunas |
+| CRM | POST | `/api/v1/external/invoices/{invoice_no}/payment-callback` | Bearer token OAuth client Keuangan di CRM | Kirim `PaymentStatus` invoice |
+| SCM | POST | `/api/v1/external/vendor-bills/{bill_no}/status` | Bearer token OAuth client Keuangan di SCM | Kirim status pelunasan tagihan |
+| SCM | POST | `/api/v1/external/vendor-debit-notes/{debit_note_no}` | Bearer token OAuth client Keuangan di SCM | Kirim VendorDebitNote hasil komplain kualitas |
+| CRM, SCM, HRM | POST | `/api/v1/external/approvals/{id}` | Bearer token OAuth client Keuangan di mitra pemilik `kind` | Callback keputusan gerbang approval manual (§2.20) ke mitra pemilik `kind`, dengan key `approval:{id}:{status}` |
 
 Key callback per peristiwa: `invoice:{sales_order_id}:created` saat invoice diterbitkan dengan DP terpakai atau saat DP sesudah invoice terbit langsung diterapkan (§2.1) atau `invoice:{sales_order_id}:payment:{payment_id}` saat approval pembayaran; `payroll-payment:{payment_id}`; `vendor-bill:{bill_no}:created` saat bill dibuat atau `vendor-bill:{bill_no}:payment:{payment_id}` saat pelunasan. Key yang sama dipakai ulang hanya untuk retry payload yang sama.
 
-Catatan implementasi: `PATCH /sales-orders/{id}/status` dipanggil setiap invoice mencapai `PAID` (approval pembayaran atau DP yang menutup seluruh tagihan), setelah payment-callback, dengan body `{"status":"COMPLETED"}` dan key antrean `sales-order-status:{sales_order_id}:{status}` — `{status}` adalah status boundary yang dikirim pada transisi itu (`MATERIAL_READY`/`PRODUCED`/`SHIPPED` dari SCM, `COMPLETED` dari Keuangan). Key sama hanya untuk retry transisi yang sama; transisi berbeda pada SO yang sama memakai key berbeda sehingga tidak tertukar di antrean. CRM hanya menerima transisi `SHIPPED → COMPLETED` dan menolak `409` bila `invoice_id` belum tercatat; antrean me-retry semua respons non-2xx, termasuk `401`/`403`. `CRM_API_KEY` harus sama dengan `CRM_KEY_FOR_FINANCE` milik CRM supaya key dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada path HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
+Catatan implementasi: `PATCH /sales-orders/{id}/status` dipanggil setiap invoice mencapai `PAID` (approval pembayaran atau DP yang menutup seluruh tagihan), setelah payment-callback, dengan body `{"status":"COMPLETED"}` dan key antrean `sales-order-status:{sales_order_id}:{status}` — `{status}` adalah status boundary yang dikirim pada transisi itu (`MATERIAL_READY`/`PRODUCED`/`SHIPPED` dari SCM, `COMPLETED` dari Keuangan). Key sama hanya untuk retry transisi yang sama; transisi berbeda pada SO yang sama memakai key berbeda sehingga tidak tertukar di antrean. CRM hanya menerima transisi `SHIPPED → COMPLETED` dan menolak `409` bila `invoice_id` belum tercatat; antrean me-retry semua respons non-2xx, termasuk `401`/`403`. Keuangan memakai Bearer token dari client OAuth-nya yang terdaftar di CRM supaya dikenali sebagai modul `FINANCE`. Segmen `{batch_code}` pada path HRM diisi nilai `run_id`/`payroll_run_id` yang sama.
 
 Payload callback yang dibaca mitra:
 
@@ -200,7 +200,7 @@ Payload callback yang dibaca mitra:
 {"bill_no":"INV-SUP-001","status":"UNPAID","payable_minor":11100000,"currency":"IDR"}
 ```
 
-Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{complaint_id}` dengan payload `lot_no`, `supplier_code`, `amount_minor`, `currency`. Callback gagal tetap diantrikan dan diulang dengan key asli. Callback tanpa token hanya diizinkan pada demo dengan flag eksplisit di mitra; konfigurasi produksi wajib mengisi token/API key.
+Catatan: callback vendor debit note memakai key idempotensi `vendor-debit-note:{complaint_id}` dengan payload `lot_no`, `supplier_code`, `amount_minor`, `currency`. Callback gagal tetap diantrikan dan diulang dengan key asli. Callback wajib memakai Bearer token; tidak ada mode callback tanpa auth.
 
 ### 3.1 Endpoint mitra yang dipanggil modul lain
 
@@ -213,8 +213,8 @@ Path di bawah adalah path aktual lintas divisi. Yang sudah diimplementasikan tet
 | HRM | POST | `/api/v1/external/manpower-requests` | CRM, SCM | Ajukan permintaan tenaga kerja | `manpower-request:{request_code}` |
 | HRM | GET | `/api/v1/external/manpower-requests` | CRM, SCM | Baca status permintaan; CRM mencocokkan `request_code`. Tiap item memuat `request_code`, `finance_budget_status`, `hiring_status`, dan `finance_reference` (bukan `finance_ref`) | — |
 | CRM | GET | `/v1/sales/komisi?periode=YYYY-MM` | HRM | Komisi sales untuk payroll; field `kode_karyawan`, `nama`, `total_komisi`, `jumlah_deal` | — |
-| CRM | GET | `/customers/{customer_ref}` | belum ada pemanggil | Data customer dan `credit_limit_minor`; wajib kunci modul (`401` tanpa kunci) | — |
-| CRM | GET | `/sales-orders/{order_id}` | belum ada pemanggil | Detail sales order dan termin; wajib kunci modul (`401` tanpa kunci) | — |
+| CRM | GET | `/customers/{customer_ref}` | belum ada pemanggil | Data customer dan `credit_limit_minor`; wajib Bearer token modul pemanggil (`401` tanpa token) | — |
+| CRM | GET | `/sales-orders/{order_id}` | belum ada pemanggil | Detail sales order dan termin; wajib Bearer token modul pemanggil (`401` tanpa token) | — |
 | CRM | PATCH | `/v1/manpower-requests/{request_code}/status` | belum ada pemanggil | Ubah status permintaan tenaga kerja; `status` ∈ `OPEN`/`CLOSED`/`FILLED`/`REJECTED`, `finance_reference` opsional. HRM belum memanggilnya; HRM hanya membaca status lewat `GET /v1/manpower-requests` miliknya sendiri | — |
 | CRM | PATCH | `/v1/sales-orders/{id}/status`, `/v1/crm/orders/{id}/status` | SCM, Keuangan | Alias ber-prefix `/v1` dari `/sales-orders/{id}/status`; SCM memakai `/v1/crm/orders/{id}/status`. Key per transisi: `sales-order-status:{sales_order_id}:{status}` dengan `{status}` = status boundary yang dikirim (`MATERIAL_READY`/`PRODUCED`/`SHIPPED`/`COMPLETED`); key sama hanya untuk retry transisi yang sama | `sales-order-status:{sales_order_id}:{status}` |
 | CRM | PATCH | `/v1/crm/complaints/{id}/status` | SCM | Callback status komplain kualitas dari SCM (status SCM `RECEIVED`/`INVESTIGATING`/`RESOLVED` beserta `decision`) | — |
@@ -225,7 +225,7 @@ Path di bawah adalah path aktual lintas divisi. Yang sudah diimplementasikan tet
 | SCM | GET | `/v1/scm/quality-complaints/{id}` | CRM | Baca status penanganan komplain (`RECEIVED`/`INVESTIGATING`/`RESOLVED`, `decision`, `note`) | — |
 | SCM | POST | `/oauth/token` | HRM | Tukar `client_id`/`client_secret` HRM (`hrm_kel12`) menjadi Bearer untuk membaca lembur | — |
 | SCM | GET | `/v1/operasional/lembur?periode=YYYY-MM` | HRM | Rekap lembur per karyawan; respons `{periode, items: [{periode, kode_karyawan, total_jam_lembur, catatan}]}`; hanya partner HRM | — |
-| Keuangan | GET | `/v1/dashboard` | HRM | Ringkasan dashboard Keuangan; permukaan ekstra lintas divisi di luar daftar §2 (tidak dipakai CRM/SCM). Token/API key HRM pemanggil wajib punya scope `dashboard:read` | — |
+| Keuangan | GET | `/v1/dashboard` | HRM | Ringkasan dashboard Keuangan; permukaan ekstra lintas divisi di luar daftar §2 (tidak dipakai CRM/SCM). Bearer token HRM pemanggil wajib punya scope `dashboard:read` | — |
 
 Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_URL` CRM sudah memuat prefix itu. SCM tidak menegakkan header `Idempotency-Key` pada `POST /v1/scm/production-requests` dan `POST /v1/scm/quality-complaints` — dedupe berdasarkan `order_id`/`complaint_id` di body (kiriman ulang → respons lama, tanpa cek payload beda/`409`). SCM mengirim status pesanan lewat `PATCH /v1/crm/orders/{id}/status` (payload `{order_id, status[, shipped_qty, shipped_at, shipment_no]}`) dan status komplain lewat `PATCH /v1/crm/complaints/{id}/status` (payload `{status, note, decision}`).
 
@@ -238,8 +238,8 @@ Path SCM untuk CRM memakai prefix `/v1/scm` (bukan path telanjang); `SCM_BASE_UR
 - **Keunikan ID bisnis**: `sales_order_id`, `complaint_id`, dan `request_code` dari CRM wajib unik lintas reset database CRM. Keuangan memakai nilai itu sebagai bagian `Idempotency-Key`, sehingga nomor yang dipakai ulang setelah reset dengan payload berbeda menghasilkan `409 IDEMPOTENCY_CONFLICT` permanen sampai data Keuangan dibersihkan. CRM mencantumkan token instance 6 karakter pada nomor dokumen: `SO-202612-ABCDEF-0001`, `CMP-202612-ABCDEF-0001`, `MR-CRM-202612-ABCDEF-0001`. Token dibuat ulang saat database CRM diinisialisasi ulang, jadi namespace berubah tanpa mengubah bentuk endpoint atau payload. Data demo/E2E lama di Keuangan dibersihkan dengan `scripts/reset_demo_data.py` sebelum demo.
 - **Idempotensi**: key sama + payload sama → response lama; payload beda → `409`. Callback gagal diulang dengan key asli. Callback vendor debit note memakai key `vendor-debit-note:{complaint_id}`; key lintas divisi di luar Keuangan: `manpower-request:{request_code}`, `production-request:{sales_order_id}`, `quality-complaint:{complaint_id}`; semua key lain mengikuti kolom Idempotency-Key §2. Untuk `manpower-requests`, key memakai identifier pemanggil (CRM: `request_code` CRM; SCM: id internal SCM sebelum HRM menerbitkan `request_code`) — HRM dedupe berdasarkan key yang dikirim.
 - **Diskon**: `POST /v1/discounts/calculate` adalah kalkulasi murni tanpa penyimpanan dan tanpa `Idempotency-Key`. Tier kuantitas: `>=500` → `10%`, `>=100` → `5%`, selain itu `0%`; persen bulat, tidak bertumpuk. CRM yang menerapkan diskon ke quotation dan mengirim harga bersih pada invoice.
-- **Auth callback**: Keuangan mengirim Bearer/API key sesuai konfigurasi mitra. HRM memakai OAuth client `kel2_keuangan`; CRM memakai `X-API-Key`; SCM memakai Bearer. Credential diisi lewat environment dan tidak disimpan di repo. `CALLBACK_ALLOW_UNAUTHENTICATED=1` hanya untuk demo; bila `0` dan key kosong, callback tetap diantrekan tetapi gagal dengan `last_error` dan masuk retry, bukan dikirim tanpa auth. Callback gagal tidak membatalkan transaksi; masuk antrean retry dengan key asli.
-- **API key masuk**: mitra dapat memakai `X-API-Key` selain Bearer. Key disimpan sebagai hash SHA-256 di tabel `api_keys` dengan scope; plaintext hanya ditampilkan sekali saat dibuat lewat `scripts/manage_api_key.py`. Key nonaktif → `401`; scope kurang → `403`.
+- **Auth callback**: Keuangan mengirim `Authorization: Bearer <token>` ke semua mitra. Mitra menerbitkan token untuk client Keuangan lewat `POST /oauth/token` mitra (HRM: client `kel2_keuangan`); Keuangan meng-cache token sampai `expires_in` dan menukar ulang saat `401`. Credential client (`client_id`/`client_secret`) diisi lewat environment dan tidak disimpan di repo. Bila credential kosong, callback tetap diantrekan tetapi gagal dengan `last_error` dan masuk retry, bukan dikirim tanpa auth. Callback gagal tidak membatalkan transaksi; masuk antrean retry dengan key asli.
+- **Token masuk**: mitra hanya memakai `Authorization: Bearer <token>` dari `POST /oauth/token` repo pemilik; header `X-API-Key` tidak diterima di repo mana pun. Token opaque disimpan penerbit sebagai hash SHA-256 di DB beserta `expires_at` dan scope client; token kedaluwarsa/tidak dikenal → `401`; scope kurang → `403`. Tidak ada refresh token dan tidak ada endpoint revokasi; client dinonaktifkan di DB penerbit untuk mencabut aksesnya. Masa transisi: selama PR pencabutan jalur lama di tiap repo belum merged, provider boleh dual-accept (token baru + jalur lama) dan konsumen yang sudah pindah tidak boleh kembali ke jalur lama; setelah PR pencabutan merged, jalur lama wajib `401`.
 - **Jurnal**: endpoint jurnal bersifat read-only. Jurnal manual tidak ada pada kontrak ini; semua jurnal berasal dari transaksi.
 - **Error**: `{"error": {"code": "...", "message": "...", "request_id": "..."}}`. `400` payload, `401`/`403` auth, `404` tidak ada, `409` konflik, `422` aturan bisnis.
 - **Deklarasi OpenAPI**: di Keuangan, operasi mutasi menandai header `Idempotency-Key` sebagai wajib dan payload tidak valid dideklarasikan `400 PAYLOAD_INVALID`; `422` hanya muncul pada operasi yang memang punya kode aturan bisnis `422`. HRM mewajibkan header yang sama pada dua endpoint mitra (runtime `400 IDEMPOTENCY_KEY_REQUIRED`). CRM menegakkannya saat header dikirim (replay/`409`), dan SCM mendedupe berdasarkan `order_id`/`complaint_id` tanpa header. Endpoint stateless `credit-checks` dan `discounts/calculate` tidak mendeklarasikan header tersebut.
@@ -387,7 +387,7 @@ Aturan diskon:
 - Kuantitas `< 100`: `0` persen.
 - Persen berupa bilangan bulat `0..100`, tidak bertumpuk, dan berlaku untuk semua `customer_type` pada simulasi ini.
 - Keuangan tidak menyimpan quotation, produk, atau hasil diskon. CRM yang menghitung `line_total` dan mengirim harga bersih pada `POST /v1/invoices`.
-- `product_id` duplikat dalam satu request → `400 DUPLICATE_PRODUCT`. Payload tidak valid → `400 PAYLOAD_INVALID`; scope salah → `403`. Token/API key CRM pemanggil wajib punya scope `ar:write`.
+- `product_id` duplikat dalam satu request → `400 DUPLICATE_PRODUCT`. Payload tidak valid → `400 PAYLOAD_INVALID`; scope salah → `403`. Bearer token CRM pemanggil wajib punya scope `ar:write`.
 
 ### 2.19 `GET /v1/journal-entries` dan `GET /v1/journal-entries/{entry_id}`
 
